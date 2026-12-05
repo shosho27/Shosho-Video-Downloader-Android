@@ -1,163 +1,963 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/shosho_background"
-    android:fillViewport="true">
+    android:orientation="vertical">
 
+    <!-- Persistent top header with app title, running version, and primary mode tabs -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/shosho_surface_alt"
         android:orientation="vertical"
-        android:padding="16dp">
-
-        <TextView
-            android:id="@+id/heading"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/heading"
-            android:textColor="@color/shosho_text"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:layout_marginBottom="10dp"
-            android:text="@string/subheading"
-            android:textColor="@color/shosho_text_secondary"
-            android:textSize="12sp" />
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/urlInput"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="@string/url_hint"
-                android:inputType="textUri"
-                android:textColor="@color/shosho_text"
-                android:textColorHint="@color/shosho_text_secondary" />
-
-            <Button
-                android:id="@+id/pasteButton"
-                style="@style/CompactButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="@string/paste" />
-        </LinearLayout>
-
-        <Spinner
-            android:id="@+id/qualitySpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" />
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/customNameInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="@string/custom_name_hint"
-            android:textColor="@color/shosho_text"
-            android:textColorHint="@color/shosho_text_secondary" />
-
-        <ProgressBar
-            android:id="@+id/progressBar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:max="100"
-            android:progress="0" />
-
-        <TextView
-            android:id="@+id/statusText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/status_ready"
-            android:textColor="@color/shosho_text"
-            android:textSize="13sp" />
-
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="100dp"
-            android:layout_marginTop="8dp"
-            android:background="@color/shosho_surface">
 
             <TextView
-                android:id="@+id/logText"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/app_name"
+                android:textColor="@color/shosho_text"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/versionText"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:padding="8dp"
                 android:textColor="@color/shosho_text_secondary"
-                android:textSize="10sp" />
-        </ScrollView>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/cancelButton"
-                style="@style/CompactButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:enabled="false"
-                android:text="@string/cancel" />
-
-            <Button
-                android:id="@+id/downloadButton"
-                style="@style/CompactButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/download" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/openDownloadsButton"
+                android:id="@+id/tabDownloadButton"
                 style="@style/CompactButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/open_downloads" />
+                android:text="@string/tab_download" />
 
             <Button
-                android:id="@+id/shareButton"
+                android:id="@+id/tabWorkspaceButton"
                 style="@style/CompactButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:enabled="false"
-                android:text="@string/share" />
+                android:text="@string/tab_workspace" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/updateButton"
-            style="@style/CompactButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/update_downloader" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView
+        android:id="@+id/mainScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <!-- ================= DOWNLOAD TAB ================= -->
+            <LinearLayout
+                android:id="@+id/downloadSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/heading"
+                    android:textColor="@color/shosho_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/subheading"
+                    android:textColor="@color/shosho_text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/urlInput"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:hint="@string/url_hint"
+                        android:inputType="textUri"
+                        android:textColor="@color/shosho_text"
+                        android:textColorHint="@color/shosho_text_secondary" />
+
+                    <Button
+                        android:id="@+id/pasteButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/paste" />
+                </LinearLayout>
+
+                <Spinner
+                    android:id="@+id/qualitySpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/customNameInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:hint="@string/custom_name_hint"
+                    android:textColor="@color/shosho_text"
+                    android:textColorHint="@color/shosho_text_secondary" />
+
+                <ProgressBar
+                    android:id="@+id/downloadProgressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:max="100"
+                    android:progress="0" />
+
+                <TextView
+                    android:id="@+id/downloadStatusText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/status_ready"
+                    android:textColor="@color/shosho_text"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/downloadCancelButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:enabled="false"
+                        android:text="@string/cancel" />
+
+                    <Button
+                        android:id="@+id/downloadButton"
+                        style="@style/CompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="2"
+                        android:text="@string/download" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/trimDownloadedButton"
+                        style="@style/CompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1.4"
+                        android:enabled="false"
+                        android:text="@string/trim_prepare" />
+
+                    <Button
+                        android:id="@+id/downloadShareButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:enabled="false"
+                        android:text="@string/share" />
+
+                    <Button
+                        android:id="@+id/openDownloadsButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="@string/open_downloads" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/quickOpenVideosButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/open_videos" />
+
+                    <Button
+                        android:id="@+id/updateButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/update_downloader" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- ================= WORKSPACE TAB ================= -->
+            <LinearLayout
+                android:id="@+id/workspaceSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Top picker / queue bar -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/openVideosButton"
+                        style="@style/CompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/open_videos" />
+
+                    <Button
+                        android:id="@+id/addVideosButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/add_videos"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- Empty state prompt -->
+                <TextView
+                    android:id="@+id/workspaceEmptyText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@color/shosho_surface"
+                    android:padding="14dp"
+                    android:text="Pick one or more local videos from your phone, share videos into this app, or download one first to visually trim, compress for Claude, or extract timestamped Frame PDFs."
+                    android:textColor="@color/shosho_text_secondary"
+                    android:textSize="13sp" />
+
+                <!-- Loaded video editor area -->
+                <LinearLayout
+                    android:id="@+id/editorContentGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- Multi-video queue switcher -->
+                    <LinearLayout
+                        android:id="@+id/queueBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@color/shosho_surface"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:padding="8dp"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/prevVideoButton"
+                                style="@style/SecondaryCompactButton"
+                                android:layout_width="40dp"
+                                android:layout_height="wrap_content"
+                                android:text="&lt;" />
+
+                            <TextView
+                                android:id="@+id/queueCounterText"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:textColor="@color/shosho_text"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <Button
+                                android:id="@+id/nextVideoButton"
+                                style="@style/SecondaryCompactButton"
+                                android:layout_width="40dp"
+                                android:layout_height="wrap_content"
+                                android:text="&gt;" />
+
+                            <Button
+                                android:id="@+id/toggleQueueSummaryButton"
+                                style="@style/SecondaryCompactButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="Queue" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/queueSummaryText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/shosho_text_secondary"
+                            android:textSize="11sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <!-- Active video title + metadata -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/activeVideoNameText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="@color/shosho_text"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/activeVideoMetaText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/shosho_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/removeVideoButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="Remove" />
+                    </LinearLayout>
+
+                    <!-- Video Preview Player -->
+                    <androidx.media3.ui.PlayerView
+                        android:id="@+id/playerView"
+                        android:layout_width="match_parent"
+                        android:layout_height="205dp"
+                        android:layout_marginTop="8dp"
+                        android:background="#000000"
+                        app:resize_mode="fit"
+                        app:surface_type="texture_view"
+                        app:use_controller="false" />
+
+                    <!-- Playback bar -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/playPauseButton"
+                            style="@style/CompactButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/play" />
+
+                        <TextView
+                            android:id="@+id/playheadTimeText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:fontFamily="monospace"
+                            android:text="00:00.0 / 00:00.0"
+                            android:textColor="@color/shosho_text"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/resetTrimButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/reset_trim" />
+                    </LinearLayout>
+
+                    <!-- Visual Thumbnail Trimmer -->
+                    <com.shosho.videodownloader.TrimTimelineView
+                        android:id="@+id/trimTimelineView"
+                        android:layout_width="match_parent"
+                        android:layout_height="68dp"
+                        android:layout_marginTop="8dp"
+                        android:contentDescription="Video timeline trimmer" />
+
+                    <!-- Exact start / end / duration controls (tap Start/End to edit precisely) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/startTimeButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Start 00:00.0" />
+
+                        <TextView
+                            android:id="@+id/selectedDurationText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="0.9"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="Len 00:00.0"
+                            android:textColor="@color/shosho_text_secondary"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/endTimeButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="End 00:00.0" />
+                    </LinearLayout>
+
+                    <!-- Output Mode Picker -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Output"
+                        android:textColor="@color/shosho_text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/modeSaveClipButton"
+                            style="@style/CompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/mode_save_clip" />
+
+                        <Button
+                            android:id="@+id/modeCompressButton"
+                            style="@style/CompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="@string/mode_compress" />
+
+                        <Button
+                            android:id="@+id/modePdfButton"
+                            style="@style/CompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="@string/mode_frames_pdf" />
+                    </LinearLayout>
+
+                    <!-- Mode-specific settings card -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@color/shosho_surface"
+                        android:orientation="vertical"
+                        android:padding="10dp">
+
+                        <!-- 1. Save new clip -->
+                        <TextView
+                            android:id="@+id/saveClipOptionsGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/save_clip_note"
+                            android:textColor="@color/shosho_text_secondary"
+                            android:textSize="12sp" />
+
+                        <!-- 2. Compress MP4 -->
+                        <LinearLayout
+                            android:id="@+id/compressOptionsGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Maximum size in MB (editable preset, default 9.5 MB)"
+                                android:textColor="@color/shosho_text_secondary"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/compressTargetMbInput"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="numberDecimal"
+                                android:singleLine="true"
+                                android:textColor="@color/shosho_text" />
+
+                            <CheckBox
+                                android:id="@+id/compressAutoCheckbox"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Auto: best quality that fits the size"
+                                android:textColor="@color/shosho_text" />
+
+                            <LinearLayout
+                                android:id="@+id/compressManualGroup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:visibility="gone">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Longest side (px)"
+                                        android:textColor="@color/shosho_text_secondary"
+                                        android:textSize="11sp" />
+
+                                    <EditText
+                                        android:id="@+id/compressMaxSideInput"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="number"
+                                        android:singleLine="true"
+                                        android:textColor="@color/shosho_text" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="FPS cap (blank = keep)"
+                                        android:textColor="@color/shosho_text_secondary"
+                                        android:textSize="11sp" />
+
+                                    <EditText
+                                        android:id="@+id/compressFpsInput"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="numberDecimal"
+                                        android:singleLine="true"
+                                        android:textColor="@color/shosho_text" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <CheckBox
+                                android:id="@+id/compressAudioCheckbox"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Keep audio (small mono track)"
+                                android:textColor="@color/shosho_text" />
+                        </LinearLayout>
+
+                        <!-- 3. Frames PDF -->
+                        <LinearLayout
+                            android:id="@+id/pdfOptionsGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Quick presets (timestamps reflect original source timeline)"
+                                android:textColor="@color/shosho_text_secondary"
+                                android:textSize="12sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:orientation="horizontal">
+
+                                <Button
+                                    android:id="@+id/presetTinyButton"
+                                    style="@style/SecondaryCompactButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Tiny" />
+
+                                <Button
+                                    android:id="@+id/presetBalancedButton"
+                                    style="@style/SecondaryCompactButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:layout_weight="1"
+                                    android:text="Balanced" />
+
+                                <Button
+                                    android:id="@+id/presetDetailedButton"
+                                    style="@style/SecondaryCompactButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:layout_weight="1"
+                                    android:text="Detailed" />
+
+                                <Button
+                                    android:id="@+id/presetMotionButton"
+                                    style="@style/SecondaryCompactButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:layout_weight="1"
+                                    android:text="Motion" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="FPS (0.05–30)"
+                                        android:textColor="@color/shosho_text_secondary"
+                                        android:textSize="11sp" />
+
+                                    <EditText
+                                        android:id="@+id/pdfFpsInput"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="numberDecimal"
+                                        android:singleLine="true"
+                                        android:textColor="@color/shosho_text" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Max side (px)"
+                                        android:textColor="@color/shosho_text_secondary"
+                                        android:textSize="11sp" />
+
+                                    <EditText
+                                        android:id="@+id/pdfMaxSideInput"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="number"
+                                        android:singleLine="true"
+                                        android:textColor="@color/shosho_text" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="JPEG q (2–31)"
+                                        android:textColor="@color/shosho_text_secondary"
+                                        android:textSize="11sp" />
+
+                                    <EditText
+                                        android:id="@+id/pdfQualityInput"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="number"
+                                        android:singleLine="true"
+                                        android:textColor="@color/shosho_text" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Live plan / validation hint -->
+                        <TextView
+                            android:id="@+id/outputHintText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:textColor="@color/shosho_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <!-- Primary Export / Cancel row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/exportCancelButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:enabled="false"
+                            android:text="@string/cancel" />
+
+                        <Button
+                            android:id="@+id/exportActionButton"
+                            style="@style/CompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="2"
+                            android:text="Save new clip" />
+                    </LinearLayout>
+
+                    <!-- Progress bars (overall + current item) -->
+                    <ProgressBar
+                        android:id="@+id/exportOverallProgressBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:max="100"
+                        android:visibility="gone" />
+
+                    <ProgressBar
+                        android:id="@+id/exportItemProgressBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="100"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/exportStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="@color/shosho_text"
+                        android:textSize="12sp" />
+
+                    <!-- Published Results Card -->
+                    <LinearLayout
+                        android:id="@+id/resultsCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@color/shosho_surface"
+                        android:orientation="vertical"
+                        android:padding="10dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/resultsSummaryText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/shosho_success"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/resultsListText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/shosho_text"
+                            android:textSize="11sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/resultsShareButton"
+                                style="@style/CompactButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/share" />
+
+                            <Button
+                                android:id="@+id/resultsFolderButton"
+                                style="@style/SecondaryCompactButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="@string/open_downloads" />
+
+                            <Button
+                                android:id="@+id/resultsBackButton"
+                                style="@style/SecondaryCompactButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="@string/back_to_source" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- ================= SHARED DIAGNOSTICS FOOTER ================= -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@color/shosho_surface_alt"
+                android:orientation="vertical"
+                android:padding="8dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/session_log"
+                        android:textColor="@color/shosho_text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/copyLogButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/copy_log" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:id="@+id/logScrollView"
+                    android:layout_width="match_parent"
+                    android:layout_height="96dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@color/shosho_surface">
+
+                    <TextView
+                        android:id="@+id/logText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:padding="6dp"
+                        android:textColor="@color/shosho_text_secondary"
+                        android:textSize="10sp" />
+                </ScrollView>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

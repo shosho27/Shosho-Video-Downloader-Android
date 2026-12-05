@@ -13,4 +13,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Shosho Video Downloader"
-include(":app")
+include(":core", ":app")

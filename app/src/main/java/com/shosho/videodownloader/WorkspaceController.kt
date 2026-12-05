@@ -1,0 +1,784 @@
+package com.shosho.videodownloader
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import com.shosho.videodownloader.core.AutoPlan
+import com.shosho.videodownloader.core.CompressSettings
+import com.shosho.videodownloader.core.PackageBuilder
+import com.shosho.videodownloader.core.PdfLimitExceededException
+import com.shosho.videodownloader.core.Preset
+import com.shosho.videodownloader.core.SamplingSettings
+import com.shosho.videodownloader.core.TrimRange
+import com.shosho.videodownloader.core.VideoInfo
+import com.shosho.videodownloader.core.formatTimeMs
+import com.shosho.videodownloader.core.sanitizeLogText
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
+enum class AppTab { DOWNLOAD, WORKSPACE }
+
+enum class OutputMode { SAVE_CLIP, COMPRESS_MP4, FRAMES_PDF }
+
+data class VideoQueueItem(
+    val id: Long,
+    val uri: Uri,
+    val displayName: String,
+    val info: VideoInfo? = null,
+    val probeError: String? = null,
+    val trimRange: TrimRange = TrimRange(0L, 0L),
+    val isTrimCustomized: Boolean = false,
+) {
+    val effectiveTrimRange: TrimRange
+        get() {
+            val dur = info?.durationMs ?: return trimRange
+            return if (trimRange.endMs > 0L) trimRange.clampedTo(dur) else TrimRange.full(dur)
+        }
+}
+
+data class ExportItemFailure(val sourceName: String, val reason: String)
+
+data class WorkspaceUiState(
+    val activeTab: AppTab = AppTab.DOWNLOAD,
+    val appVersionLabel: String = "",
+    // Download tab state
+    val downloadRunning: Boolean = false,
+    val downloadProgress: Int = 0,
+    val downloadStatus: String = "Ready",
+    val lastDownloadName: String? = null,
+    val lastDownloadUri: Uri? = null,
+    val lastDownloadSizeBytes: Long = 0L,
+    val updatingYtDlp: Boolean = false,
+    // Video workspace state
+    val queue: List<VideoQueueItem> = emptyList(),
+    val activeIndex: Int = 0,
+    val outputMode: OutputMode = OutputMode.SAVE_CLIP,
+    // Compression settings (defaults preserved from Clip to Claude)
+    val compressTargetMbText: String = "9.5",
+    val compressAuto: Boolean = true,
+    val compressMaxSideText: String = "720",
+    val compressFpsText: String = "",
+    val compressIncludeAudio: Boolean = true,
+    // Frames PDF settings (defaults preserved from Clip to Claude DETAILED preset)
+    val pdfFpsText: String = "1",
+    val pdfMaxSideText: String = "1600",
+    val pdfJpegQualityText: String = "3",
+    // Active export job state
+    val exportRunning: Boolean = false,
+    val exportOverallProgress: Int = 0,
+    val exportItemProgress: Int = 0,
+    val exportStatus: String = "",
+    val exportSummaryFolder: String? = null,
+    val publishedOutputs: List<OutputStore.PublishedFile> = emptyList(),
+    val exportFailures: List<ExportItemFailure> = emptyList(),
+    val exportCancelled: Boolean = false,
+    // Diagnostics
+    val logLines: List<String> = emptyList(),
+) {
+    val activeVideo: VideoQueueItem? get() = queue.getOrNull(activeIndex)
+    val isAnyJobRunning: Boolean get() = downloadRunning || exportRunning || updatingYtDlp
+}
+
+/**
+ * Application-scoped, lifecycle-safe state and serial job coordinator.
+ * Survives screen rotation, app switching, and picker returns.
+ */
+object WorkspaceController {
+    private const val MAX_LOG_LINES = 300
+    private const val C2C_FOLDER = "ClipToClaude"
+    private const val CLIPS_FOLDER = "ShoshoClips"
+
+    private val _state = MutableStateFlow(WorkspaceUiState())
+    val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
+
+    private val jobExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "shosho-worker").apply { isDaemon = true }
+    }
+    private val probeExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "shosho-probe").apply { isDaemon = true }
+    }
+
+    private val nextItemId = AtomicLong(1L)
+    private val nextOpId = AtomicLong(1L)
+    @Volatile private var activeOpId: Long = 0L
+    @Volatile private var activeCancelHandle: CancellationHandle? = null
+
+    fun initVersion(context: Context) {
+        if (_state.value.appVersionLabel.isNotEmpty()) return
+        val label = resolveVersionLabel(context)
+        _state.update { it.copy(appVersionLabel = label) }
+        appendLog("App started: $label (Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT})")
+    }
+
+    private fun resolveVersionLabel(context: Context): String {
+        return try {
+            val pm = context.packageManager
+            val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, 0)
+            }
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else {
+                @Suppress("DEPRECATION")
+                pi.versionCode.toLong()
+            }
+            "v${pi.versionName ?: BuildConfig.VERSION_NAME} ($code)"
+        } catch (_: Exception) {
+            "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _state.update { it.copy(activeTab = tab) }
+    }
+
+    fun selectOutputMode(mode: OutputMode) {
+        _state.update { it.copy(outputMode = mode) }
+    }
+
+    fun updateCompressSettings(
+        targetMbText: String? = null,
+        auto: Boolean? = null,
+        maxSideText: String? = null,
+        fpsText: String? = null,
+        includeAudio: Boolean? = null,
+    ) {
+        _state.update { s ->
+            s.copy(
+                compressTargetMbText = targetMbText ?: s.compressTargetMbText,
+                compressAuto = auto ?: s.compressAuto,
+                compressMaxSideText = maxSideText ?: s.compressMaxSideText,
+                compressFpsText = fpsText ?: s.compressFpsText,
+                compressIncludeAudio = includeAudio ?: s.compressIncludeAudio,
+            )
+        }
+    }
+
+    fun updatePdfSettings(
+        fpsText: String? = null,
+        maxSideText: String? = null,
+        jpegQualityText: String? = null,
+    ) {
+        _state.update { s ->
+            s.copy(
+                pdfFpsText = fpsText ?: s.pdfFpsText,
+                pdfMaxSideText = maxSideText ?: s.pdfMaxSideText,
+                pdfJpegQualityText = jpegQualityText ?: s.pdfJpegQualityText,
+            )
+        }
+    }
+
+    fun applyPdfPreset(preset: Preset) {
+        val s = preset.settings
+        val fpsStr = s.fps.toBigDecimal().stripTrailingZeros().toPlainString()
+        updatePdfSettings(
+            fpsText = fpsStr,
+            maxSideText = s.maxSide.toString(),
+            jpegQualityText = s.jpegQuality.toString(),
+        )
+    }
+
+    fun clearPublishedResults() {
+        _state.update {
+            it.copy(
+                publishedOutputs = emptyList(),
+                exportFailures = emptyList(),
+                exportCancelled = false,
+                exportStatus = "",
+            )
+        }
+    }
+
+    fun setActiveVideoIndex(index: Int) {
+        _state.update { s ->
+            if (s.queue.isEmpty()) s
+            else s.copy(activeIndex = index.coerceIn(0, s.queue.lastIndex))
+        }
+    }
+
+    fun removeVideoAt(index: Int) {
+        if (_state.value.exportRunning) return
+        _state.update { s ->
+            if (index !in s.queue.indices) return@update s
+            val updated = s.queue.toMutableList().apply { removeAt(index) }
+            val newIdx = if (updated.isEmpty()) 0 else s.activeIndex.coerceIn(0, updated.lastIndex)
+            s.copy(queue = updated, activeIndex = newIdx)
+        }
+    }
+
+    fun updateActiveTrim(range: TrimRange, customized: Boolean = true) {
+        _state.update { s ->
+            val idx = s.activeIndex
+            if (idx !in s.queue.indices) return@update s
+            val item = s.queue[idx]
+            val dur = item.info?.durationMs
+            val clamped = if (dur != null && dur > 0L) range.clampedTo(dur) else range
+            val updatedList = s.queue.toMutableList()
+            updatedList[idx] = item.copy(trimRange = clamped, isTrimCustomized = customized)
+            s.copy(queue = updatedList)
+        }
+    }
+
+    fun resetActiveTrim() {
+        val item = _state.value.activeVideo ?: return
+        val dur = item.info?.durationMs ?: return
+        updateActiveTrim(TrimRange.full(dur), customized = false)
+    }
+
+    fun openVideos(context: Context, uris: List<Uri>, append: Boolean = false, switchToWorkspace: Boolean = true) {
+        if (uris.isEmpty()) return
+        val appContext = context.applicationContext
+        val newItems = uris.map { uri ->
+            VideoQueueItem(
+                id = nextItemId.getAndIncrement(),
+                uri = uri,
+                displayName = resolveDisplayName(appContext, uri),
+            )
+        }
+        _state.update { s ->
+            val combined = if (append) s.queue + newItems else newItems
+            val newActiveIdx = if (append && s.queue.isNotEmpty()) s.queue.size else 0
+            s.copy(
+                activeTab = if (switchToWorkspace) AppTab.WORKSPACE else s.activeTab,
+                queue = combined,
+                activeIndex = newActiveIdx.coerceIn(0, combined.lastIndex),
+                publishedOutputs = if (append) s.publishedOutputs else emptyList(),
+                exportFailures = if (append) s.exportFailures else emptyList(),
+                exportCancelled = false,
+                exportStatus = if (append) s.exportStatus else "",
+            )
+        }
+        appendLog("Loaded ${newItems.size} video(s): ${newItems.joinToString(", ") { it.displayName }}")
+
+        // Probe asynchronously in background
+        probeExecutor.execute {
+            for (item in newItems) {
+                val probed = runCatching { FfmpegProcessor.probeUri(appContext, item.uri) }
+                val info = probed.getOrNull()
+                val err = if (info == null) {
+                    probed.exceptionOrNull()?.message
+                        ?: "Could not read video metadata (unsupported format or expired file permission)."
+                } else {
+                    null
+                }
+                _state.update { s ->
+                    val idx = s.queue.indexOfFirst { it.id == item.id }
+                    if (idx == -1) return@update s
+                    val current = s.queue[idx]
+                    val updatedItem = if (info != null) {
+                        val full = TrimRange.full(info.durationMs)
+                        val keepRange = if (current.isTrimCustomized) current.trimRange.clampedTo(info.durationMs) else full
+                        current.copy(info = info, probeError = null, trimRange = keepRange)
+                    } else {
+                        current.copy(probeError = err)
+                    }
+                    val copy = s.queue.toMutableList()
+                    copy[idx] = updatedItem
+                    s.copy(queue = copy)
+                }
+                if (info != null) {
+                    appendLog("Probed ${item.displayName}: ${info.summary()}")
+                } else {
+                    appendLog("Probe failed for ${item.displayName}: $err")
+                }
+            }
+        }
+    }
+
+    fun startDownload(context: Context, rawUrl: String, heightCap: Int?, customName: String?) {
+        if (_state.value.isAnyJobRunning) return
+        val url = try {
+            SiteRules.validateUrl(rawUrl)
+        } catch (e: SiteRules.InvalidUrlException) {
+            _state.update { it.copy(downloadStatus = e.message ?: "Invalid URL.") }
+            return
+        }
+
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        activeOpId = opId
+        activeCancelHandle = handle
+
+        _state.update {
+            it.copy(
+                downloadRunning = true,
+                downloadProgress = 0,
+                downloadStatus = "Preparing download…",
+            )
+        }
+        appendLog("Starting download: ${sanitizeLogText(url)} (cap=${heightCap ?: "best"})")
+        ExportForegroundService.update(appContext, "Downloading video", "Preparing…", -1)
+
+        jobExecutor.execute {
+            try {
+                val result = Engine.download(
+                    context = appContext,
+                    url = url,
+                    heightCap = heightCap,
+                    customName = customName,
+                    cancelHandle = handle,
+                    onProgress = { progress ->
+                        if (activeOpId != opId) return@download
+                        val pct = progress.percent ?: _state.value.downloadProgress
+                        val status = "Downloading… ${progress.statusLine.trim()}"
+                        _state.update { it.copy(downloadProgress = pct, downloadStatus = status) }
+                        ExportForegroundService.update(appContext, "Downloading video", status, pct)
+                    },
+                    onLog = { line -> appendLog(line) },
+                )
+                if (activeOpId != opId) return@execute
+                when {
+                    result.cancelled || handle.isCancelled -> {
+                        _state.update {
+                            it.copy(downloadRunning = false, downloadProgress = 0, downloadStatus = "Cancelled.")
+                        }
+                        appendLog("Download cancelled.")
+                    }
+                    result.success && result.savedUri != null -> {
+                        val sizeMb = result.savedSizeBytes / 1_048_576.0
+                        val msg = String.format(
+                            Locale.ROOT,
+                            "Saved to Downloads: %s (%.1f MB)",
+                            result.savedFileName,
+                            sizeMb,
+                        )
+                        _state.update {
+                            it.copy(
+                                downloadRunning = false,
+                                downloadProgress = 100,
+                                downloadStatus = msg,
+                                lastDownloadName = result.savedFileName,
+                                lastDownloadUri = result.savedUri,
+                                lastDownloadSizeBytes = result.savedSizeBytes,
+                            )
+                        }
+                        appendLog(msg)
+                    }
+                    else -> {
+                        _state.update {
+                            it.copy(
+                                downloadRunning = false,
+                                downloadProgress = 0,
+                                downloadStatus = "Download failed. See log below.",
+                            )
+                        }
+                        appendLog("Download failed.")
+                    }
+                }
+            } catch (e: Exception) {
+                if (activeOpId != opId) return@execute
+                val msg = if (handle.isCancelled) "Cancelled." else "Error: ${e.message ?: "Download failed."}"
+                _state.update { it.copy(downloadRunning = false, downloadProgress = 0, downloadStatus = msg) }
+                appendLog(msg)
+            } finally {
+                if (activeOpId == opId) {
+                    activeCancelHandle = null
+                    ExportForegroundService.stop(appContext)
+                }
+            }
+        }
+    }
+
+    fun startUpdateYtDlp(context: Context) {
+        if (_state.value.isAnyJobRunning) return
+        val appContext = context.applicationContext
+        _state.update { it.copy(updatingYtDlp = true, downloadStatus = "Checking for yt-dlp updates…") }
+        appendLog("Checking for yt-dlp updates…")
+        jobExecutor.execute {
+            val result = Engine.updateYtDlp(appContext) { msg ->
+                _state.update { it.copy(downloadStatus = msg) }
+                appendLog(msg)
+            }
+            val finalMsg = if (result.version != null) {
+                "Downloader ${result.version} installed. Ready for your next download."
+            } else {
+                "Update failed: ${result.error}"
+            }
+            _state.update { it.copy(updatingYtDlp = false, downloadStatus = finalMsg) }
+            appendLog(finalMsg)
+        }
+    }
+
+    fun currentSamplingSettings(): SamplingSettings {
+        val s = _state.value
+        return SamplingSettings(
+            fps = s.pdfFpsText.trim().toDoubleOrNull() ?: Double.NaN,
+            maxSide = s.pdfMaxSideText.trim().toIntOrNull() ?: 0,
+            jpegQuality = s.pdfJpegQualityText.trim().toIntOrNull() ?: 0,
+        )
+    }
+
+    fun currentCompressTemplate(trim: TrimRange?): CompressSettings {
+        val s = _state.value
+        val maxSide = if (s.compressAuto) 720 else (s.compressMaxSideText.trim().toIntOrNull() ?: 0)
+        val fps = if (s.compressAuto) null else s.compressFpsText.trim().let {
+            if (it.isBlank()) null else (it.toDoubleOrNull() ?: Double.NaN)
+        }
+        return CompressSettings(
+            targetMb = s.compressTargetMbText.trim().toDoubleOrNull() ?: Double.NaN,
+            startSec = trim?.startSec ?: 0.0,
+            endSec = trim?.endSec,
+            maxSide = maxSide,
+            fps = fps,
+            includeAudio = s.compressIncludeAudio,
+        )
+    }
+
+    fun validateCurrentExport(): String? {
+        val s = _state.value
+        if (s.queue.isEmpty()) return "Open at least one video first."
+        val single = s.queue.singleOrNull()
+        val singleInfo = single?.info
+        val singleTrim = single?.effectiveTrimRange
+
+        return when (s.outputMode) {
+            OutputMode.SAVE_CLIP -> {
+                if (single != null && single.probeError != null) single.probeError
+                else if (singleInfo != null && singleTrim != null) singleTrim.problem(singleInfo.durationMs)
+                else null
+            }
+            OutputMode.COMPRESS_MP4 -> {
+                val c = currentCompressTemplate(singleTrim)
+                c.problem(singleInfo?.durationSec)
+            }
+            OutputMode.FRAMES_PDF -> {
+                val pdf = currentSamplingSettings()
+                pdf.problem(singleTrim?.durationSec ?: singleInfo?.durationSec)
+            }
+        }
+    }
+
+    fun startExport(context: Context) {
+        val snap = _state.value
+        if (snap.isAnyJobRunning || snap.queue.isEmpty()) return
+        val validationError = validateCurrentExport()
+        if (validationError != null) {
+            _state.update { it.copy(exportStatus = validationError) }
+            return
+        }
+
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        activeOpId = opId
+        activeCancelHandle = handle
+
+        val batch = snap.queue.toList()
+        val mode = snap.outputMode
+        val compressAuto = snap.compressAuto
+        val compressTemplate = currentCompressTemplate(null)
+        val pdfSettings = currentSamplingSettings()
+        val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+        val subFolder: String? = when (mode) {
+            OutputMode.SAVE_CLIP -> if (batch.size > 1) "$CLIPS_FOLDER/$timestamp" else null
+            OutputMode.COMPRESS_MP4, OutputMode.FRAMES_PDF -> "$C2C_FOLDER/$timestamp"
+        }
+        val modeLabel = when (mode) {
+            OutputMode.SAVE_CLIP -> "Saving new clip"
+            OutputMode.COMPRESS_MP4 -> "Compressing MP4"
+            OutputMode.FRAMES_PDF -> "Creating Frames PDF"
+        }
+
+        _state.update {
+            it.copy(
+                exportRunning = true,
+                exportOverallProgress = 0,
+                exportItemProgress = 0,
+                exportStatus = "$modeLabel…",
+                exportSummaryFolder = if (subFolder != null) "Downloads/$subFolder" else "Downloads",
+                publishedOutputs = emptyList(),
+                exportFailures = emptyList(),
+                exportCancelled = false,
+            )
+        }
+        appendLog("Starting $modeLabel for ${batch.size} video(s) -> ${subFolder ?: "Downloads"}")
+        ExportForegroundService.update(appContext, modeLabel, "Starting…", 0)
+
+        jobExecutor.execute {
+            val workRoot = File(appContext.cacheDir, "export_job_$opId").apply { mkdirs() }
+            val published = mutableListOf<OutputStore.PublishedFile>()
+            val failures = mutableListOf<ExportItemFailure>()
+            val usedTitles = mutableMapOf<String, Int>()
+
+            try {
+                for ((idx, item) in batch.withIndex()) {
+                    if (handle.isCancelled || activeOpId != opId) break
+                    val prefix = if (batch.size > 1) "Video ${idx + 1}/${batch.size}: ${item.displayName}" else item.displayName
+
+                    fun reportProgress(itemFrac: Double, detail: String) {
+                        if (activeOpId != opId) return
+                        val clamped = itemFrac.coerceIn(0.0, 1.0)
+                        val overall = ((idx + clamped) / batch.size * 100.0).toInt().coerceIn(0, 100)
+                        val itemPct = (clamped * 100.0).toInt().coerceIn(0, 100)
+                        val statusLine = "$prefix · $detail ($itemPct%)"
+                        _state.update {
+                            it.copy(
+                                exportOverallProgress = overall,
+                                exportItemProgress = itemPct,
+                                exportStatus = statusLine,
+                            )
+                        }
+                        ExportForegroundService.update(appContext, modeLabel, statusLine, overall)
+                    }
+
+                    val itemWorkDir = File(workRoot, "item_$idx").apply { mkdirs() }
+                    try {
+                        reportProgress(0.02, "preparing source")
+                        val localInput = FfmpegProcessor.copyUriToWorkFile(
+                            appContext,
+                            item.uri,
+                            itemWorkDir,
+                            item.displayName,
+                            handle,
+                        )
+                        val info = item.info ?: FfmpegProcessor.probeUri(appContext, item.uri, localInput)
+                            ?: throw IllegalStateException("Could not read video properties.")
+                        val trimRange = if (item.isTrimCustomized) {
+                            item.trimRange.clampedTo(info.durationMs)
+                        } else {
+                            TrimRange.full(info.durationMs)
+                        }
+                        trimRange.problem(info.durationMs)?.let { throw IllegalStateException(it) }
+
+                        val uniqueBase = PackageBuilder.uniqueTitle(item.displayName, usedTitles)
+                        appendLog(
+                            "[$prefix] range=${formatTimeMs(trimRange.startMs)}..${formatTimeMs(trimRange.endMs)} " +
+                                "(${formatTimeMs(trimRange.durationMs)})",
+                        )
+
+                        val tempOutputs = mutableListOf<Pair<File, String>>() // tempFile to desiredDisplayName
+                        when (mode) {
+                            OutputMode.SAVE_CLIP -> {
+                                val outName = PackageBuilder.trimmedFileName(uniqueBase, trimRange)
+                                val outFile = File(itemWorkDir, "clip.mp4")
+                                FfmpegProcessor.exportTrimmedClip(
+                                    context = appContext,
+                                    inputFile = localInput,
+                                    trimRange = trimRange,
+                                    info = info,
+                                    outFile = outFile,
+                                    cancelHandle = handle,
+                                    onProgress = { reportProgress(0.05 + it * 0.90, "exporting clip") },
+                                    onLog = { appendLog(it) },
+                                )
+                                tempOutputs += outFile to outName
+                            }
+
+                            OutputMode.COMPRESS_MP4 -> {
+                                val baseSettings = compressTemplate.copy(
+                                    startSec = trimRange.startSec,
+                                    endSec = trimRange.endSec,
+                                    includeAudio = compressTemplate.includeAudio && info.hasAudio,
+                                )
+                                baseSettings.problem(info.durationSec)?.let { throw IllegalStateException(it) }
+
+                                var planDesc = "manual settings"
+                                val resolved = if (compressAuto) {
+                                    val plan = AutoPlan.choose(info, baseSettings, FfmpegProcessor.QUALITY_BPP_THRESHOLD)
+                                    planDesc = plan.describe()
+                                    appendLog("[$prefix] AutoPlan: $planDesc")
+                                    baseSettings.copy(maxSide = plan.maxSide, fps = plan.fps)
+                                } else {
+                                    baseSettings
+                                }
+                                val outFps = resolved.fps ?: info.fps.takeIf { it in 1.0..120.0 }
+                                val outName = uniqueBase + PackageBuilder.c2cSuffix(outFps) + ".mp4"
+                                val outFile = File(itemWorkDir, "compressed.mp4")
+
+                                FfmpegProcessor.compressMp4(
+                                    context = appContext,
+                                    inputFile = localInput,
+                                    videoDurationSec = info.durationSec,
+                                    settings = resolved,
+                                    outFile = outFile,
+                                    cancelHandle = handle,
+                                    onProgress = { reportProgress(0.05 + it * 0.90, "compressing ($planDesc)") },
+                                    onLog = { appendLog(it) },
+                                )
+                                tempOutputs += outFile to outName
+                            }
+
+                            OutputMode.FRAMES_PDF -> {
+                                pdfSettings.problem(trimRange.durationSec)?.let { throw IllegalStateException(it) }
+                                val framesDir = File(itemWorkDir, "frames")
+                                val frames = FfmpegProcessor.extractFrames(
+                                    context = appContext,
+                                    inputFile = localInput,
+                                    trimRange = trimRange,
+                                    settings = pdfSettings,
+                                    outDir = framesDir,
+                                    cancelHandle = handle,
+                                    onProgress = { reportProgress(0.05 + it * 0.80, "extracting frames") },
+                                    onLog = { appendLog(it) },
+                                )
+                                reportProgress(0.88, "building PDF from ${frames.size} frames")
+                                val pdfDir = File(itemWorkDir, "pdfs")
+                                val pdfs = PackageBuilder.build(
+                                    frames = frames,
+                                    intervalSec = pdfSettings.intervalSec,
+                                    title = uniqueBase,
+                                    outDir = pdfDir,
+                                    nameSuffix = PackageBuilder.c2cSuffix(pdfSettings.fps),
+                                    startOffsetSec = trimRange.startSec,
+                                    strictByteLimit = true,
+                                )
+                                framesDir.deleteRecursively()
+                                pdfs.forEach { pdf -> tempOutputs += pdf to pdf.name }
+                            }
+                        }
+
+                        if (handle.isCancelled || activeOpId != opId) throw CancelledException()
+                        reportProgress(0.96, "saving to Downloads")
+                        for ((tempFile, desiredName) in tempOutputs) {
+                            val pub = OutputStore.publishToDownloads(
+                                context = appContext,
+                                sourceFile = tempFile,
+                                desiredName = desiredName,
+                                subFolder = subFolder,
+                                isCancelled = { handle.isCancelled || activeOpId != opId },
+                            )
+                            published += pub
+                            appendLog(
+                                String.format(
+                                    Locale.ROOT,
+                                    "Published %s (%.2f MB) -> %s",
+                                    pub.displayName,
+                                    pub.sizeBytes / 1_048_576.0,
+                                    pub.relativeFolder,
+                                ),
+                            )
+                        }
+                        reportProgress(1.0, "done")
+                    } catch (_: CancelledException) {
+                        appendLog("[$prefix] Cancelled.")
+                        break
+                    } catch (_: InterruptedException) {
+                        appendLog("[$prefix] Cancelled.")
+                        break
+                    } catch (e: PdfLimitExceededException) {
+                        val reason = e.message ?: "PDF exceeded size or page limits."
+                        failures += ExportItemFailure(item.displayName, reason)
+                        appendLog("[$prefix] Failed: $reason")
+                    } catch (e: Exception) {
+                        val reason = friendlyError(e)
+                        failures += ExportItemFailure(item.displayName, reason)
+                        appendLog("[$prefix] Failed: $reason")
+                    } finally {
+                        itemWorkDir.deleteRecursively()
+                    }
+                }
+            } finally {
+                workRoot.deleteRecursively()
+                if (activeOpId == opId) {
+                    activeCancelHandle = null
+                    ExportForegroundService.stop(appContext)
+                    val wasCancelled = handle.isCancelled
+                    val totalMb = published.sumOf { it.sizeBytes } / 1_048_576.0
+                    val folderLabel = published.firstOrNull()?.relativeFolder
+                        ?: (if (subFolder != null) "Downloads/$subFolder" else "Downloads")
+                    val finalStatus = buildString {
+                        if (published.isNotEmpty()) {
+                            append(
+                                String.format(
+                                    Locale.ROOT,
+                                    "Saved %d file(s) (%.2f MB) to %s.",
+                                    published.size,
+                                    totalMb,
+                                    folderLabel,
+                                ),
+                            )
+                        } else if (wasCancelled) {
+                            append("Cancelled. No files saved.")
+                        } else {
+                            append("No files saved.")
+                        }
+                        if (wasCancelled && published.isNotEmpty()) {
+                            append(" Cancelled remaining items.")
+                        }
+                        if (failures.isNotEmpty()) {
+                            append(" ${failures.size} failed.")
+                        }
+                    }
+                    _state.update {
+                        it.copy(
+                            exportRunning = false,
+                            exportOverallProgress = if (published.isNotEmpty() && !wasCancelled && failures.isEmpty()) 100 else it.exportOverallProgress,
+                            exportItemProgress = if (!wasCancelled && failures.isEmpty()) 100 else 0,
+                            exportStatus = finalStatus,
+                            exportSummaryFolder = folderLabel,
+                            publishedOutputs = published.toList(),
+                            exportFailures = failures.toList(),
+                            exportCancelled = wasCancelled,
+                        )
+                    }
+                    appendLog("Export finished: $finalStatus")
+                }
+            }
+        }
+    }
+
+    fun cancelActiveJob() {
+        val handle = activeCancelHandle ?: return
+        appendLog("Cancellation requested by user…")
+        handle.cancel()
+        _state.update { s ->
+            s.copy(
+                downloadStatus = if (s.downloadRunning) "Cancelling…" else s.downloadStatus,
+                exportStatus = if (s.exportRunning) "Cancelling…" else s.exportStatus,
+            )
+        }
+    }
+
+    fun buildCopyableLog(): String {
+        val s = _state.value
+        val header = buildString {
+            appendLine("Shosho Video Downloader ${s.appVersionLabel}")
+            appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Tab=${s.activeTab}, Mode=${s.outputMode}, Queue=${s.queue.size}")
+            appendLine("---")
+        }
+        return header + s.logLines.joinToString("\n")
+    }
+
+    fun appendLog(rawLine: String) {
+        val clean = sanitizeLogText(rawLine.trim())
+        if (clean.isEmpty()) return
+        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        val entry = "[$ts] $clean"
+        _state.update { s ->
+            val updated = (s.logLines + entry).takeLast(MAX_LOG_LINES)
+            s.copy(logLines = updated)
+        }
+    }
+
+    private fun resolveDisplayName(context: Context, uri: Uri): String {
+        val queried = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull()
+        if (!queried.isNullOrBlank()) return queried
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "video.mp4"
+    }
+
+    private fun friendlyError(e: Throwable): String {
+        val m = e.message.orEmpty()
+        return when {
+            "moov atom not found" in m || "Invalid data found" in m ->
+                "The video looks damaged or incomplete (missing readable video index). Check that it plays in your gallery."
+            m.isBlank() -> e.javaClass.simpleName
+            else -> m.lines().lastOrNull { it.isNotBlank() }?.take(220) ?: "Unknown error"
+        }
+    }
+}

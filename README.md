@@ -1,9 +1,10 @@
 # Shosho Video Downloader
 
-An Android app for downloading public videos from YouTube, X/Twitter,
-Facebook, Instagram, TikTok, and LinkedIn — paste a link or share directly
-from any of those apps, pick a quality, and save an MP4 straight to your
-phone's Downloads folder.
+An Android app for one complete video workflow:
+
+1. **Download** public videos from YouTube, X/Twitter, Facebook, Instagram, TikTok, and LinkedIn (paste a link or share directly from any of those apps).
+2. **Visually trim** downloaded or local videos on your phone using an interactive thumbnail timeline, live playback preview, and exact start/end controls, then **Save new clip** without modifying the original.
+3. **Prepare for Claude or other apps:** size-targeted **Compress MP4** (auto or manual quality planning, editable MB budget) or timestamped **Frames PDF** (configurable FPS/resolution/JPEG quality, automatic part splitting), including multi-video batches.
 
 Sideloaded only. Not on the Play Store.
 
@@ -21,58 +22,54 @@ use it responsibly.
    source**, then go back and tap **Install**.
 3. You may see a one-time "Android App Compatibility" warning. It's
    harmless — tap **OK**.
-4. Open the app. Paste a link (or tap **Share** on a video in YouTube,
-   TikTok, X, Instagram, or Facebook and pick this app), choose a quality,
-   and tap **Download**.
+4. Open the app to **Download** a link, or switch to **Trim & Prepare** (or share one or more local videos into the app) to trim, compress, or create Frame PDFs without downloading anything.
 
-No extra permissions to grant, nothing else to configure.
+No broad storage permissions are requested on Android 10+; Android 8–9 requests legacy storage access only when saving to Downloads.
 
 ## Using it
 
+### Download tab
 - **Quality:** Best available, Up to 1080p, or Up to 720p.
 - **Custom file name:** optional field — leave it blank and the app picks
   the video's title (falling back to its description or uploader if the
   title is empty), or type your own name to use instead.
-- **Cancel:** stops a download in progress.
-- **Share:** after a download finishes, tap Share to send the file to any
-  app that takes video (Google Drive, Messages, etc.).
-- **Folder:** jumps straight to the phone's Downloads folder.
+- **Cancel:** stops both an active download and any MKV→MP4 conversion.
+- **Trim / prepare:** sends the just-downloaded video directly into the visual trimmer workspace.
+- **Share / Folder:** share the saved file through Android's share sheet or jump straight to Downloads.
 - **Update Downloader:** pulls the latest yt-dlp release (checksum-verified)
-  without needing a new APK. Use this if downloads start failing - sites
-  change their player/challenge code often enough that the bundled copy
-  can go stale between app releases.
-- MKV downloads are automatically converted to MP4.
+  without needing a new APK.
+
+### Trim & Prepare workspace
+- **Open videos / + Add:** pick one or multiple local videos using Android's document picker (preserving original filenames), or share single/multiple videos into the app.
+- **Visual trimmer:** drag the left/right trim handles on the thumbnail strip, scrub the playhead, preview playback strictly within the selected range, or tap **Start** / **End** to type exact times with ±0.1s / ±1s nudges.
+- **Save clip:** exports the selected interval as a separate high-quality MP4 (original resolution/orientation and audio preserved, collision-safe filename). Never modifies the original video.
+- **Compress MP4:** shrinks the selected interval directly from the source (no lossy intermediate) to fit an editable MB target (default 9.5 MB), with **Auto** quality planning (lowers frame rate before resolution, never upscales) or manual resolution/FPS and optional mono audio.
+- **Frames PDF:** extracts sampled frames strictly within the selected interval into timestamped PDFs (original source timeline timestamps), automatically splitting at 100 pages / 28 MB per part (5,000-frame safety cap).
+- **Batch queue:** each queued video keeps its own trim range (untouched videos default to full duration); exports run serially with separate overall/item progress, per-item failure reporting, and clean cancellation.
+- **Diagnostics:** running app version is displayed in the header; **Copy log** copies sanitized session diagnostics.
 
 ## How it works
 
-Real `yt-dlp` running under a bundled Python 3.14 interpreter, with QuickJS
-as the JavaScript engine for solving YouTube's player challenge when the
-default client needs it, and a bundled `ffmpeg` for merging streams and
-MKV→MP4 conversion. All three binaries are prebuilt Android ARM64 builds
-extracted from [ytdlnis](https://github.com/deniscerri/ytdlnis)'s own
-open-source release artifacts, bundled directly into this app's APK.
+Real `yt-dlp` running under a bundled Python 3.14 interpreter, QuickJS for
+YouTube player challenges, a single bundled `ffmpeg` 7.0.1 (`libx264`/`aac`/`mjpeg`,
+`arm64-v8a`) for merging, precise trimming, compression, and frame extraction,
+and AndroidX Media3 ExoPlayer for local/URI preview playback. All bundled
+binaries are prebuilt Android ARM64 builds extracted from
+[ytdlnis](https://github.com/deniscerri/ytdlnis)'s open-source release artifacts.
 
 ## Status
 
-**Verified working, on a real device, for each of the six supported
-sites:** YouTube, Facebook, X, Instagram, TikTok, LinkedIn. Covers the
-default (no-sign-in) path and the QuickJS-solved fallback for YouTube's
-player challenge.
+- **Core logic & unit tests (`:core` + `:app`):** Passing via `./gradlew :core:test :app:testDebugUnitTest`.
+- **Bundled FFmpeg 7.0.1 engine proof:** Verified natively on connected Samsung SM_S948U (Android 17 / API 37) for precise trimming with `-progress pipe:1`, size-targeted compression, JPEG frame extraction, probing, and SIGTERM subprocess cancellation.
+- **Combined app UI & in-place phone verification:** Implemented on branch `feat/combined-video-editor` (`0.2.0` / versionCode `2`), debug APK builds cleanly; live installed-app verification on Shane's phone requires release signing (`signing.properties` + `keystore/release.keystore`) or an explicit install decision so the existing release-signed `com.shosho.videodownloader` is preserved.
 
-**Known gaps / not built yet:**
+**Known gaps / limitations:**
 
-- **No sign-in / cookies support.** Only public videos work. The Mac app
-  can read cookies from a desktop browser for private/followers-only
-  content; Android can't read another app's cookie jar the same way, so
-  this would need its own cookies-file import flow. Not started.
-- **No scheduled/background update check.** Update Downloader is manual
-  only - there's no periodic check or notification when yt-dlp goes stale.
-- **ffmpeg conversion isn't cancellable.** Cancel stops the yt-dlp download
-  itself; if a download finished and MKV→MP4 conversion is already running,
-  Cancel won't interrupt that (conversions are normally fast, so this
-  hasn't come up in practice, but it's a real gap).
-- **No automated tests.** Everything above was verified manually in this
-  session, device-side, via adb. There's no test suite.
+- **No sign-in / cookies support.** Only public videos work for downloading.
+- **No scheduled/background update check.** Update Downloader is manual only.
+- **Exact trimming re-encodes** with `libx264` (CRF 18) / AAC so arbitrary start/end cuts stay accurate; lossless stream-copy trimming is not promised.
+- **HDR / 10-bit sources** are converted to 8-bit `yuv420p` H.264 during re-encoding; advanced HDR tone-mapping is not implemented.
+- **ARM64-only bundled runtime:** `jniLibs` bundles `arm64-v8a` binaries (covers modern Android phones; x86/32-bit ARM devices are not supported).
 
 ## iOS/iPadOS version
 

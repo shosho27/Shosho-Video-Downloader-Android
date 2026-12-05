@@ -1,15 +1,47 @@
 package com.shosho.videodownloader
 
-import android.app.DownloadManager
+import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.WindowManager
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.shosho.videodownloader.core.AutoPlan
+import com.shosho.videodownloader.core.Preset
+import com.shosho.videodownloader.core.TrimRange
+import com.shosho.videodownloader.core.formatTimeMs
+import com.shosho.videodownloader.core.parseTimeMs
 import com.shosho.videodownloader.databinding.ActivityMainBinding
-import kotlin.concurrent.thread
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -23,78 +55,809 @@ class MainActivity : AppCompatActivity() {
         QualityOption("Up to 720p", 720),
     )
 
+    private var player: ExoPlayer? = null
+    private var loadedVideoId: Long? = null
+    private var loadedThumbKey: String? = null
+    private var queueSummaryExpanded = false
+    private var isProgrammaticEdit = false
+    private var lastSeekDispatchMs = 0L
+    private var pendingLegacyAction: (() -> Unit)? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val playbackTicker = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val active = WorkspaceController.state.value.activeVideo
+            val trim = active?.effectiveTrimRange
+            val dur = active?.info?.durationMs ?: p.duration.coerceAtLeast(0L)
+            val pos = p.currentPosition.coerceAtLeast(0L)
+
+            if (trim != null && trim.endMs > trim.startMs && p.isPlaying && pos >= trim.endMs) {
+                p.pause()
+                p.seekTo(trim.endMs)
+                binding.trimTimelineView.setPlayheadMs(trim.endMs)
+                updatePlayheadLabel(trim.endMs, dur)
+                updatePlayPauseButton(false)
+                return
+            }
+
+            binding.trimTimelineView.setPlayheadMs(pos)
+            updatePlayheadLabel(pos, dur)
+            if (p.isPlaying) {
+                mainHandler.postDelayed(this, 50L)
+            }
+        }
+    }
+
+    private val replaceVideosPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            persistReadGrants(uris)
+            WorkspaceController.openVideos(this, uris, append = false, switchToWorkspace = true)
+        }
+    }
+
+    private val addVideosPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            persistReadGrants(uris)
+            WorkspaceController.openVideos(this, uris, append = true, switchToWorkspace = true)
+        }
+    }
+
+    private val legacyStoragePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val action = pendingLegacyAction
+            pendingLegacyAction = null
+            if (granted) {
+                action?.invoke()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Storage permission is required on Android 8–9 to save files to Downloads.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.qualitySpinner.adapter = android.widget.ArrayAdapter(
+        WorkspaceController.initVersion(this)
+
+        // Keep layout clear of Android 15+ system bars and IME keyboard
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+
+        setupDownloadControls()
+        setupWorkspaceControls()
+        setupDiagnosticsControls()
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WorkspaceController.state.collect { render(it) }
+            }
+        }
+
+        handleIncomingIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ensurePlayer()
+        val active = WorkspaceController.state.value.activeVideo
+        if (active != null) {
+            bindVideoToPlayerAndThumbnails(active, forceReloadPlayer = true)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        mainHandler.removeCallbacks(playbackTicker)
+        releasePlayer()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) {
+            ThumbnailStripLoader.cancelPending()
+        }
+    }
+
+    private fun ensurePlayer(): ExoPlayer {
+        player?.let { return it }
+        val p = ExoPlayer.Builder(this).build().apply {
+            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    updatePlayPauseButton(isPlaying)
+                    mainHandler.removeCallbacks(playbackTicker)
+                    if (isPlaying) {
+                        mainHandler.post(playbackTicker)
+                    }
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        pause()
+                        updatePlayPauseButton(false)
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    WorkspaceController.appendLog("Preview player error: ${error.errorCodeName} (${error.message})")
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Preview could not play this video (${error.errorCodeName}). Export may still work.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            })
+        }
+        player = p
+        binding.playerView.player = p
+        return p
+    }
+
+    private fun releasePlayer() {
+        binding.playerView.player = null
+        player?.release()
+        player = null
+    }
+
+    private fun setupDownloadControls() {
+        binding.tabDownloadButton.setOnClickListener { WorkspaceController.selectTab(AppTab.DOWNLOAD) }
+        binding.tabWorkspaceButton.setOnClickListener { WorkspaceController.selectTab(AppTab.WORKSPACE) }
+
+        binding.qualitySpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             qualityOptions.map { it.label },
         )
 
         binding.pasteButton.setOnClickListener { pasteFromClipboard() }
-        binding.downloadButton.setOnClickListener { onDownloadClicked() }
-        binding.openDownloadsButton.setOnClickListener { openDownloadsFolder() }
-        binding.shareButton.setOnClickListener { shareLastDownload() }
-        binding.updateButton.setOnClickListener { onUpdateClicked() }
-        binding.cancelButton.setOnClickListener { onCancelClicked() }
-
-        handleIncomingShare(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handleIncomingShare(intent)
-    }
-
-    private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        val url = SiteRules.extractUrl(sharedText) ?: return
-        binding.urlInput.setText(url)
-    }
-
-    private fun onUpdateClicked() {
-        if (downloading) return
-        binding.updateButton.isEnabled = false
-        binding.statusText.text = "Checking for updates…"
-        thread {
-            val result = Engine.updateYtDlp(applicationContext) { message ->
-                runOnUiThread { binding.statusText.text = message }
+        binding.downloadButton.setOnClickListener {
+            withLegacyStoragePermissionIfNeeded {
+                val raw = binding.urlInput.text?.toString().orEmpty()
+                val heightCap = qualityOptions[binding.qualitySpinner.selectedItemPosition].height
+                val customName = binding.customNameInput.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                WorkspaceController.startDownload(this, raw, heightCap, customName)
             }
-            runOnUiThread {
-                binding.statusText.text = if (result.version != null) {
-                    "Downloader ${result.version} installed. Ready for your next download."
-                } else {
-                    "Update failed: ${result.error}"
-                }
-                binding.updateButton.isEnabled = true
-            }
+        }
+        binding.downloadCancelButton.setOnClickListener { WorkspaceController.cancelActiveJob() }
+        binding.openDownloadsButton.setOnClickListener { openFolder(null) }
+        binding.downloadShareButton.setOnClickListener {
+            val uri = WorkspaceController.state.value.lastDownloadUri ?: return@setOnClickListener
+            shareUris(listOf(uri), contentResolver.getType(uri) ?: "video/mp4")
+        }
+        binding.trimDownloadedButton.setOnClickListener {
+            val uri = WorkspaceController.state.value.lastDownloadUri ?: return@setOnClickListener
+            WorkspaceController.openVideos(this, listOf(uri), append = false, switchToWorkspace = true)
+        }
+        binding.quickOpenVideosButton.setOnClickListener {
+            replaceVideosPicker.launch(arrayOf("video/*"))
+        }
+        binding.updateButton.setOnClickListener {
+            WorkspaceController.startUpdateYtDlp(this)
         }
     }
 
-    private var lastDownloadUri: Uri? = null
-
-    private fun shareLastDownload() {
-        val uri = lastDownloadUri ?: return
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = contentResolver.getType(uri) ?: "video/*"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun setupWorkspaceControls() {
+        binding.openVideosButton.setOnClickListener { replaceVideosPicker.launch(arrayOf("video/*")) }
+        binding.addVideosButton.setOnClickListener { addVideosPicker.launch(arrayOf("video/*")) }
+        binding.prevVideoButton.setOnClickListener {
+            val idx = WorkspaceController.state.value.activeIndex
+            WorkspaceController.setActiveVideoIndex(idx - 1)
         }
-        startActivity(Intent.createChooser(shareIntent, "Share video"))
+        binding.nextVideoButton.setOnClickListener {
+            val idx = WorkspaceController.state.value.activeIndex
+            WorkspaceController.setActiveVideoIndex(idx + 1)
+        }
+        binding.toggleQueueSummaryButton.setOnClickListener {
+            queueSummaryExpanded = !queueSummaryExpanded
+            render(WorkspaceController.state.value)
+        }
+        binding.removeVideoButton.setOnClickListener {
+            val idx = WorkspaceController.state.value.activeIndex
+            WorkspaceController.removeVideoAt(idx)
+        }
+
+        binding.playPauseButton.setOnClickListener { toggleSelectionPlayback() }
+        binding.resetTrimButton.setOnClickListener {
+            WorkspaceController.resetActiveTrim()
+            val startMs = WorkspaceController.state.value.activeVideo?.effectiveTrimRange?.startMs ?: 0L
+            seekPreview(startMs, immediate = true)
+        }
+
+        binding.trimTimelineView.listener = object : TrimTimelineView.Listener {
+            override fun onTrimChanging(range: TrimRange, previewPositionMs: Long) {
+                player?.takeIf { it.isPlaying }?.pause()
+                WorkspaceController.updateActiveTrim(range, customized = true)
+                seekPreview(previewPositionMs, immediate = false)
+            }
+
+            override fun onTrimChanged(range: TrimRange) {
+                WorkspaceController.updateActiveTrim(range, customized = true)
+                val pos = player?.currentPosition ?: range.startMs
+                seekPreview(pos.coerceIn(range.startMs, range.endMs), immediate = true)
+            }
+
+            override fun onScrubbing(positionMs: Long) {
+                player?.takeIf { it.isPlaying }?.pause()
+                seekPreview(positionMs, immediate = false)
+                val dur = WorkspaceController.state.value.activeVideo?.info?.durationMs ?: 0L
+                updatePlayheadLabel(positionMs, dur)
+            }
+
+            override fun onScrubFinished(positionMs: Long) {
+                seekPreview(positionMs, immediate = true)
+            }
+        }
+
+        binding.startTimeButton.setOnClickListener { showTimeEditDialog(editingStart = true) }
+        binding.endTimeButton.setOnClickListener { showTimeEditDialog(editingStart = false) }
+
+        binding.modeSaveClipButton.setOnClickListener { WorkspaceController.selectOutputMode(OutputMode.SAVE_CLIP) }
+        binding.modeCompressButton.setOnClickListener { WorkspaceController.selectOutputMode(OutputMode.COMPRESS_MP4) }
+        binding.modePdfButton.setOnClickListener { WorkspaceController.selectOutputMode(OutputMode.FRAMES_PDF) }
+
+        // Compress settings listeners
+        binding.compressTargetMbInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updateCompressSettings(targetMbText = it?.toString().orEmpty())
+        }
+        binding.compressMaxSideInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updateCompressSettings(maxSideText = it?.toString().orEmpty())
+        }
+        binding.compressFpsInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updateCompressSettings(fpsText = it?.toString().orEmpty())
+        }
+        binding.compressAutoCheckbox.setOnCheckedChangeListener { _, isChecked ->
+            if (!isProgrammaticEdit) WorkspaceController.updateCompressSettings(auto = isChecked)
+        }
+        binding.compressAudioCheckbox.setOnCheckedChangeListener { _, isChecked ->
+            if (!isProgrammaticEdit) WorkspaceController.updateCompressSettings(includeAudio = isChecked)
+        }
+
+        // PDF settings listeners
+        binding.presetTinyButton.setOnClickListener { WorkspaceController.applyPdfPreset(Preset.TINY) }
+        binding.presetBalancedButton.setOnClickListener { WorkspaceController.applyPdfPreset(Preset.BALANCED) }
+        binding.presetDetailedButton.setOnClickListener { WorkspaceController.applyPdfPreset(Preset.DETAILED) }
+        binding.presetMotionButton.setOnClickListener { WorkspaceController.applyPdfPreset(Preset.MOTION) }
+        binding.pdfFpsInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updatePdfSettings(fpsText = it?.toString().orEmpty())
+        }
+        binding.pdfMaxSideInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updatePdfSettings(maxSideText = it?.toString().orEmpty())
+        }
+        binding.pdfQualityInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updatePdfSettings(jpegQualityText = it?.toString().orEmpty())
+        }
+
+        // Export / Cancel / Results
+        binding.exportActionButton.setOnClickListener {
+            withLegacyStoragePermissionIfNeeded {
+                player?.pause()
+                WorkspaceController.startExport(this)
+            }
+        }
+        binding.exportCancelButton.setOnClickListener { WorkspaceController.cancelActiveJob() }
+        binding.resultsShareButton.setOnClickListener {
+            val outputs = WorkspaceController.state.value.publishedOutputs
+            if (outputs.isEmpty()) return@setOnClickListener
+            val mime = outputs.map { it.mimeType }.distinct().singleOrNull() ?: "*/*"
+            shareUris(outputs.map { it.uri }, mime)
+        }
+        binding.resultsFolderButton.setOnClickListener {
+            openFolder(WorkspaceController.state.value.exportSummaryFolder)
+        }
+        binding.resultsBackButton.setOnClickListener {
+            WorkspaceController.clearPublishedResults()
+        }
     }
 
-    private fun openDownloadsFolder() {
+    private fun setupDiagnosticsControls() {
+        binding.copyLogButton.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Shosho Video Log", WorkspaceController.buildCopyableLog()))
+            Toast.makeText(this, "Session log copied.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun render(state: WorkspaceUiState) {
+        binding.versionText.text = state.appVersionLabel
+
+        if (state.isAnyJobRunning) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        // Top tabs
+        val workspaceTitle = if (state.queue.isEmpty()) {
+            getString(R.string.tab_workspace)
+        } else {
+            "${getString(R.string.tab_workspace)} (${state.queue.size})"
+        }
+        binding.tabWorkspaceButton.text = workspaceTitle
+        styleToggleButton(binding.tabDownloadButton, state.activeTab == AppTab.DOWNLOAD)
+        styleToggleButton(binding.tabWorkspaceButton, state.activeTab == AppTab.WORKSPACE)
+
+        binding.downloadSection.visibility = if (state.activeTab == AppTab.DOWNLOAD) View.VISIBLE else View.GONE
+        binding.workspaceSection.visibility = if (state.activeTab == AppTab.WORKSPACE) View.VISIBLE else View.GONE
+
+        // Download section
+        binding.downloadProgressBar.progress = state.downloadProgress
+        binding.downloadStatusText.text = state.downloadStatus
+        binding.downloadButton.isEnabled = !state.isAnyJobRunning
+        binding.downloadCancelButton.isEnabled = state.downloadRunning
+        binding.updateButton.isEnabled = !state.isAnyJobRunning
+        val hasDownload = state.lastDownloadUri != null
+        binding.downloadShareButton.isEnabled = hasDownload && !state.downloadRunning
+        binding.trimDownloadedButton.isEnabled = hasDownload && !state.downloadRunning
+
+        // Workspace section
+        val active = state.activeVideo
+        binding.workspaceEmptyText.visibility = if (active == null) View.VISIBLE else View.GONE
+        binding.editorContentGroup.visibility = if (active != null) View.VISIBLE else View.GONE
+        binding.addVideosButton.visibility = if (state.queue.isNotEmpty()) View.VISIBLE else View.GONE
+        binding.openVideosButton.isEnabled = !state.exportRunning
+        binding.addVideosButton.isEnabled = !state.exportRunning
+
+        if (active == null) {
+            if (loadedVideoId != null) {
+                loadedVideoId = null
+                loadedThumbKey = null
+                player?.stop()
+                player?.clearMediaItems()
+                ThumbnailStripLoader.cancelPending()
+                binding.trimTimelineView.setThumbnailState(ThumbnailStripLoader.State.Idle)
+            }
+        } else {
+            renderActiveWorkspace(state, active)
+        }
+
+        // Shared diagnostic log
+        val logBody = state.logLines.joinToString("\n")
+        if (binding.logText.text.toString() != logBody) {
+            binding.logText.text = logBody
+            binding.logScrollView.post { binding.logScrollView.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun renderActiveWorkspace(state: WorkspaceUiState, active: VideoQueueItem) {
+        // Multi-video queue bar
+        val multi = state.queue.size > 1
+        binding.queueBar.visibility = if (multi) View.VISIBLE else View.GONE
+        if (multi) {
+            binding.queueCounterText.text = "Video ${state.activeIndex + 1} of ${state.queue.size}"
+            binding.prevVideoButton.isEnabled = state.activeIndex > 0 && !state.exportRunning
+            binding.nextVideoButton.isEnabled = state.activeIndex < state.queue.lastIndex && !state.exportRunning
+            binding.toggleQueueSummaryButton.text = if (queueSummaryExpanded) "Hide" else "Queue"
+            binding.queueSummaryText.visibility = if (queueSummaryExpanded) View.VISIBLE else View.GONE
+            if (queueSummaryExpanded) {
+                binding.queueSummaryText.text = state.queue.mapIndexed { i, item ->
+                    val marker = if (i == state.activeIndex) ">" else " "
+                    val rangeStr = when {
+                        item.probeError != null -> "unreadable"
+                        item.info == null -> "probing…"
+                        item.isTrimCustomized -> "${formatTimeMs(item.effectiveTrimRange.startMs)}–${formatTimeMs(item.effectiveTrimRange.endMs)}"
+                        else -> "full (${formatTimeMs(item.info.durationMs)})"
+                    }
+                    "$marker ${i + 1}. ${item.displayName} [$rangeStr]"
+                }.joinToString("\n")
+            }
+        }
+
+        binding.activeVideoNameText.text = active.displayName
+        binding.removeVideoButton.isEnabled = !state.exportRunning
+        binding.activeVideoMetaText.text = when {
+            active.probeError != null -> "Error: ${active.probeError}"
+            active.info != null -> active.info.summary()
+            else -> "Reading video metadata…"
+        }
+        binding.activeVideoMetaText.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (active.probeError != null) R.color.shosho_error else R.color.shosho_text_secondary,
+            ),
+        )
+
+        bindVideoToPlayerAndThumbnails(active, forceReloadPlayer = false)
+
+        val durMs = active.info?.durationMs ?: 0L
+        val trim = active.effectiveTrimRange
+        val curPlayhead = (player?.currentPosition ?: trim.startMs).coerceIn(0L, durMs)
+        binding.trimTimelineView.isEnabled = durMs > 0L && !state.exportRunning
+        binding.trimTimelineView.setTimelineData(durMs, trim, curPlayhead)
+        binding.startTimeButton.text = "Start ${formatTimeMs(trim.startMs)}"
+        binding.endTimeButton.text = "End ${formatTimeMs(trim.endMs)}"
+        binding.selectedDurationText.text = "Len ${formatTimeMs(trim.durationMs)}"
+        binding.startTimeButton.isEnabled = durMs > 0L && !state.exportRunning
+        binding.endTimeButton.isEnabled = durMs > 0L && !state.exportRunning
+        binding.resetTrimButton.isEnabled = durMs > 0L && active.isTrimCustomized && !state.exportRunning
+        binding.playPauseButton.isEnabled = durMs > 0L
+        updatePlayheadLabel(curPlayhead, durMs)
+
+        // Output mode buttons
+        styleToggleButton(binding.modeSaveClipButton, state.outputMode == OutputMode.SAVE_CLIP)
+        styleToggleButton(binding.modeCompressButton, state.outputMode == OutputMode.COMPRESS_MP4)
+        styleToggleButton(binding.modePdfButton, state.outputMode == OutputMode.FRAMES_PDF)
+
+        binding.saveClipOptionsGroup.visibility = if (state.outputMode == OutputMode.SAVE_CLIP) View.VISIBLE else View.GONE
+        binding.compressOptionsGroup.visibility = if (state.outputMode == OutputMode.COMPRESS_MP4) View.VISIBLE else View.GONE
+        binding.pdfOptionsGroup.visibility = if (state.outputMode == OutputMode.FRAMES_PDF) View.VISIBLE else View.GONE
+        binding.compressManualGroup.visibility = if (state.compressAuto) View.GONE else View.VISIBLE
+
+        // Sync inputs without moving user cursor
+        isProgrammaticEdit = true
         try {
-            startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } catch (e: Exception) {
-            Toast.makeText(this, "No Downloads app found on this phone.", Toast.LENGTH_SHORT).show()
+            syncEditText(binding.compressTargetMbInput, state.compressTargetMbText)
+            syncEditText(binding.compressMaxSideInput, state.compressMaxSideText)
+            syncEditText(binding.compressFpsInput, state.compressFpsText)
+            if (binding.compressAutoCheckbox.isChecked != state.compressAuto) {
+                binding.compressAutoCheckbox.isChecked = state.compressAuto
+            }
+            if (binding.compressAudioCheckbox.isChecked != state.compressIncludeAudio) {
+                binding.compressAudioCheckbox.isChecked = state.compressIncludeAudio
+            }
+            syncEditText(binding.pdfFpsInput, state.pdfFpsText)
+            syncEditText(binding.pdfMaxSideInput, state.pdfMaxSideText)
+            syncEditText(binding.pdfQualityInput, state.pdfJpegQualityText)
+        } finally {
+            isProgrammaticEdit = false
         }
+
+        // Live hint / validation
+        val problem = WorkspaceController.validateCurrentExport()
+        binding.outputHintText.text = problem ?: buildOutputHint(state, active)
+        binding.outputHintText.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (problem != null) R.color.shosho_error else R.color.shosho_text,
+            ),
+        )
+
+        // Primary export button label & state
+        val count = state.queue.size
+        binding.exportActionButton.text = when (state.outputMode) {
+            OutputMode.SAVE_CLIP -> if (count > 1) "Save $count clips" else "Save new clip"
+            OutputMode.COMPRESS_MP4 -> if (count > 1) "Compress $count MP4s" else "Compress MP4"
+            OutputMode.FRAMES_PDF -> if (count > 1) "Create $count Frame PDFs" else "Create Frames PDF"
+        }
+        binding.exportActionButton.isEnabled = !state.isAnyJobRunning && problem == null
+        binding.exportCancelButton.isEnabled = state.exportRunning
+
+        // Progress bars
+        binding.exportOverallProgressBar.visibility = if (state.exportRunning && count > 1) View.VISIBLE else View.GONE
+        binding.exportItemProgressBar.visibility = if (state.exportRunning) View.VISIBLE else View.GONE
+        binding.exportOverallProgressBar.progress = state.exportOverallProgress
+        binding.exportItemProgressBar.progress = state.exportItemProgress
+        binding.exportStatusText.text = state.exportStatus
+
+        // Published results card
+        val showResults = !state.exportRunning && (state.publishedOutputs.isNotEmpty() || state.exportFailures.isNotEmpty())
+        binding.resultsCard.visibility = if (showResults) View.VISIBLE else View.GONE
+        if (showResults) {
+            val totalMb = state.publishedOutputs.sumOf { it.sizeBytes } / 1_048_576.0
+            binding.resultsSummaryText.text = if (state.publishedOutputs.isNotEmpty()) {
+                String.format(
+                    Locale.ROOT,
+                    "Published %d file(s) (%.2f MB) in %s",
+                    state.publishedOutputs.size,
+                    totalMb,
+                    state.exportSummaryFolder ?: "Downloads",
+                )
+            } else {
+                "Export finished with errors"
+            }
+            binding.resultsSummaryText.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (state.publishedOutputs.isNotEmpty()) R.color.shosho_success else R.color.shosho_error,
+                ),
+            )
+            binding.resultsListText.text = buildString {
+                state.publishedOutputs.forEach { f ->
+                    appendLine(String.format(Locale.ROOT, "• %s (%.2f MB)", f.displayName, f.sizeBytes / 1_048_576.0))
+                }
+                state.exportFailures.forEach { fail ->
+                    appendLine("✗ ${fail.sourceName}: ${fail.reason}")
+                }
+            }.trimEnd()
+            binding.resultsShareButton.isEnabled = state.publishedOutputs.isNotEmpty()
+            binding.resultsFolderButton.isEnabled = state.publishedOutputs.isNotEmpty()
+        }
+    }
+
+    private fun buildOutputHint(state: WorkspaceUiState, active: VideoQueueItem): String {
+        val count = state.queue.size
+        val info = active.info
+        val trim = active.effectiveTrimRange
+        return when (state.outputMode) {
+            OutputMode.SAVE_CLIP -> {
+                if (count > 1) {
+                    val customCount = state.queue.count { it.isTrimCustomized }
+                    "Batch of $count videos ($customCount trimmed, ${count - customCount} full-length). Each saves as a separate MP4."
+                } else if (info != null) {
+                    "Selected ${formatTimeMs(trim.durationMs)} (${formatTimeMs(trim.startMs)} → ${formatTimeMs(trim.endMs)})."
+                } else {
+                    "Reading video details…"
+                }
+            }
+
+            OutputMode.COMPRESS_MP4 -> {
+                val c = WorkspaceController.currentCompressTemplate(trim)
+                if (count > 1) {
+                    String.format(
+                        Locale.ROOT,
+                        "Applies to all %d videos (each uses its own trim range, sized to fit %.1f MB).",
+                        count,
+                        c.targetMb,
+                    )
+                } else if (info != null) {
+                    val clipSec = c.clipSeconds(info.durationSec)
+                    val detail = if (state.compressAuto) {
+                        val plan = AutoPlan.choose(info, c, FfmpegProcessor.QUALITY_BPP_THRESHOLD)
+                        "Auto: ${plan.describe()}." +
+                            if (plan.meetsQualityTarget) "" else "\nTight budget — trim more or raise MB target."
+                    } else {
+                        c.qualityWarning(info.durationSec)
+                            ?: String.format(Locale.ROOT, "About %.1f Mbps video.", c.videoBitrate(info.durationSec) / 1e6)
+                    }
+                    String.format(Locale.ROOT, "%.1f s clip. %s", clipSec, detail)
+                } else {
+                    "Reading video details…"
+                }
+            }
+
+            OutputMode.FRAMES_PDF -> {
+                val pdf = WorkspaceController.currentSamplingSettings()
+                if (count > 1) {
+                    "Applies to all $count videos (each uses its own trim range and becomes its own PDF part(s))."
+                } else if (info != null) {
+                    val frames = pdf.expectedFrames(trim.durationSec)
+                    val parts = pdf.expectedParts(trim.durationSec)
+                    "About $frames frames in $parts PDF file(s) or more (max 100 pages / 28 MB per part)."
+                } else {
+                    String.format(Locale.ROOT, "One frame every %.2f s.", pdf.intervalSec)
+                }
+            }
+        }
+    }
+
+    private fun bindVideoToPlayerAndThumbnails(item: VideoQueueItem, forceReloadPlayer: Boolean) {
+        val videoChanged = loadedVideoId != item.id
+        if (videoChanged || forceReloadPlayer) {
+            loadedVideoId = item.id
+            val p = ensurePlayer()
+            p.pause()
+            p.setMediaItem(MediaItem.fromUri(item.uri))
+            p.prepare()
+            val startPos = item.effectiveTrimRange.startMs
+            if (startPos > 0L) p.seekTo(startPos)
+            updatePlayPauseButton(false)
+        }
+
+        val durMs = item.info?.durationMs ?: 0L
+        val thumbKey = "${item.id}#${durMs > 0L}"
+        if (durMs > 0L && loadedThumbKey != thumbKey) {
+            loadedThumbKey = thumbKey
+            ThumbnailStripLoader.load(this, item.uri, durMs, count = 10) { thumbState ->
+                if (WorkspaceController.state.value.activeVideo?.id == item.id) {
+                    binding.trimTimelineView.setThumbnailState(thumbState)
+                }
+            }
+        } else if (durMs <= 0L && videoChanged) {
+            loadedThumbKey = null
+            binding.trimTimelineView.setThumbnailState(
+                if (item.probeError != null) ThumbnailStripLoader.State.Error(item.probeError)
+                else ThumbnailStripLoader.State.Loading(emptyList()),
+            )
+        }
+    }
+
+    private fun toggleSelectionPlayback() {
+        val p = ensurePlayer()
+        val active = WorkspaceController.state.value.activeVideo ?: return
+        val trim = active.effectiveTrimRange
+        if (p.isPlaying) {
+            p.pause()
+            updatePlayPauseButton(false)
+        } else {
+            val pos = p.currentPosition
+            if (pos < trim.startMs || pos >= (trim.endMs - 60L).coerceAtLeast(trim.startMs)) {
+                p.seekTo(trim.startMs)
+            }
+            p.play()
+            updatePlayPauseButton(true)
+        }
+    }
+
+    private fun seekPreview(positionMs: Long, immediate: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!immediate && now - lastSeekDispatchMs < 60L) return
+        lastSeekDispatchMs = now
+        player?.seekTo(positionMs.coerceAtLeast(0L))
+    }
+
+    private fun updatePlayPauseButton(isPlaying: Boolean) {
+        binding.playPauseButton.text = getString(if (isPlaying) R.string.pause else R.string.play)
+    }
+
+    private fun updatePlayheadLabel(posMs: Long, durMs: Long) {
+        binding.playheadTimeText.text = "${formatTimeMs(posMs)} / ${formatTimeMs(durMs)}"
+    }
+
+    private fun showTimeEditDialog(editingStart: Boolean) {
+        val active = WorkspaceController.state.value.activeVideo ?: return
+        val durMs = active.info?.durationMs ?: return
+        if (durMs <= 0L) return
+        val currentRange = active.effectiveTrimRange
+        var workingMs = if (editingStart) currentRange.startMs else currentRange.endMs
+
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val helper = TextView(this).apply {
+            text = "Format: MM:SS.t or seconds (0.0 to ${formatTimeMs(durMs)})"
+            textSize = 12f
+        }
+        val input = EditText(this).apply {
+            setSingleLine()
+            setText(formatTimeMs(workingMs))
+            setSelection(text.length)
+        }
+        val errorText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.shosho_error))
+        }
+
+        val nudges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("-1s" to -1000L, "-0.1s" to -100L, "+0.1s" to 100L, "+1s" to 1000L).forEach { (label, delta) ->
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener {
+                    val cur = parseTimeMs(input.text.toString()) ?: workingMs
+                    workingMs = (cur + delta).coerceIn(0L, durMs)
+                    input.setText(formatTimeMs(workingMs))
+                    errorText.text = ""
+                }
+            }
+            nudges.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+
+        container.addView(helper)
+        container.addView(input)
+        container.addView(nudges)
+        container.addView(errorText)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (editingStart) "Set trim start" else "Set trim end")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val parsed = parseTimeMs(input.text.toString())
+                if (parsed == null) {
+                    errorText.text = "Enter a valid time like 00:05.5 or 5.5"
+                    return@setOnClickListener
+                }
+                val proposed = if (editingStart) {
+                    TrimRange(parsed, currentRange.endMs)
+                } else {
+                    TrimRange(currentRange.startMs, parsed)
+                }
+                val err = proposed.problem(durMs)
+                if (err != null) {
+                    errorText.text = err
+                    return@setOnClickListener
+                }
+                player?.pause()
+                WorkspaceController.updateActiveTrim(proposed, customized = true)
+                seekPreview(if (editingStart) proposed.startMs else proposed.endMs, immediate = true)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val type = intent.type.orEmpty()
+                if (type.startsWith("video/")) {
+                    val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    } else {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
+                    if (uri != null) {
+                        WorkspaceController.openVideos(this, listOf(uri), append = false, switchToWorkspace = true)
+                    }
+                } else {
+                    val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                    val url = SiteRules.extractUrl(sharedText) ?: return
+                    binding.urlInput.setText(url)
+                    WorkspaceController.selectTab(AppTab.DOWNLOAD)
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (!uris.isNullOrEmpty()) {
+                    WorkspaceController.openVideos(this, uris, append = false, switchToWorkspace = true)
+                }
+            }
+        }
+    }
+
+    private fun persistReadGrants(uris: List<Uri>) {
+        uris.forEach { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
+    private fun withLegacyStoragePermissionIfNeeded(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            action()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            action()
+        } else {
+            pendingLegacyAction = action
+            legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
+    private fun shareUris(uris: List<Uri>, mimeType: String) {
+        if (uris.isEmpty()) return
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uris.single())
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = mimeType
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        startActivity(Intent.createChooser(intent, "Share output"))
+    }
+
+    private fun openFolder(relativeFolder: String?) {
+        val candidates = OutputStore.openFolderIntent(relativeFolder)
+        for (intent in candidates) {
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        val target = relativeFolder ?: "Downloads"
+        Toast.makeText(this, "Open the Files app and look in $target", Toast.LENGTH_LONG).show()
     }
 
     private fun pasteFromClipboard() {
@@ -105,87 +868,18 @@ class MainActivity : AppCompatActivity() {
         binding.urlInput.setText(text)
     }
 
-    private var downloading = false
-    private var runningProcess: Process? = null
-    private var cancelledByUser = false
-
-    private fun onCancelClicked() {
-        cancelledByUser = true
-        runningProcess?.destroy()
-        binding.cancelButton.isEnabled = false
-        binding.statusText.text = "Cancelling…"
+    private fun syncEditText(editText: EditText, value: String) {
+        if (editText.text?.toString() != value) {
+            editText.setText(value)
+        }
     }
 
-    private fun onDownloadClicked() {
-        if (downloading) return
-        val raw = binding.urlInput.text?.toString().orEmpty()
-        val url = try {
-            SiteRules.validateUrl(raw)
-        } catch (e: SiteRules.InvalidUrlException) {
-            binding.statusText.text = e.message
-            return
-        }
-        val selectedHeight = qualityOptions[binding.qualitySpinner.selectedItemPosition].height
-        val customName = binding.customNameInput.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-
-        downloading = true
-        cancelledByUser = false
-        binding.downloadButton.isEnabled = false
-        binding.cancelButton.isEnabled = true
-        binding.progressBar.progress = 0
-        binding.logText.text = ""
-        binding.statusText.text = "Preparing…"
-
-        thread {
-            try {
-                val result = Engine.download(
-                    context = applicationContext,
-                    url = url,
-                    heightCap = selectedHeight,
-                    customName = customName,
-                    onProcessStarted = { process -> runningProcess = process },
-                    onProgress = { progress ->
-                        runOnUiThread {
-                            progress.percent?.let { binding.progressBar.progress = it }
-                            binding.statusText.text = "Downloading…${progress.statusLine}"
-                        }
-                    },
-                    onLog = { line ->
-                        runOnUiThread { binding.logText.append("$line\n") }
-                    },
-                )
-                runOnUiThread {
-                    if (cancelledByUser) {
-                        binding.statusText.text = "Cancelled."
-                        binding.progressBar.progress = 0
-                    } else if (result.success && result.savedUri != null) {
-                        binding.statusText.text = "Saved to Downloads: ${result.savedFileName}"
-                        binding.progressBar.progress = 100
-                        lastDownloadUri = result.savedUri
-                        binding.shareButton.isEnabled = true
-                        binding.customNameInput.text?.clear()
-                    } else {
-                        binding.statusText.text = "Download failed. See log below."
-                        binding.logText.append("\n${result.log}\n")
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    binding.statusText.text = if (cancelledByUser) {
-                        "Cancelled."
-                    } else {
-                        "Error: ${e.message}"
-                    }
-                    binding.progressBar.progress = 0
-                }
-            } finally {
-                runningProcess = null
-                runOnUiThread {
-                    downloading = false
-                    binding.downloadButton.isEnabled = true
-                    binding.cancelButton.isEnabled = false
-                }
-            }
-        }
+    private fun styleToggleButton(button: Button, selected: Boolean) {
+        val bg = ContextCompat.getColor(
+            this,
+            if (selected) R.color.shosho_accent else R.color.shosho_surface,
+        )
+        button.backgroundTintList = ColorStateList.valueOf(bg)
+        button.setTextColor(ContextCompat.getColor(this, R.color.shosho_text))
     }
 }

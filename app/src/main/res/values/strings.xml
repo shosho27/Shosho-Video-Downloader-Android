@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Video Downloader</string>
-    <string name="heading">Download a video, then save it to your phone</string>
+    <string name="tab_download">Download</string>
+    <string name="tab_workspace">Trim &amp; Prepare</string>
+    <string name="heading">Download a video, then save or trim it</string>
     <string name="subheading">YouTube · X / Twitter · Facebook · Instagram · TikTok · LinkedIn</string>
     <string name="url_hint">Paste a video, Reel, or LinkedIn post link…</string>
     <string name="paste">Paste</string>
@@ -8,7 +10,20 @@
     <string name="cancel">Cancel</string>
     <string name="open_downloads">Folder</string>
     <string name="share">Share</string>
+    <string name="trim_prepare">Trim / prepare</string>
     <string name="custom_name_hint">Custom file name (optional)</string>
     <string name="update_downloader">Update Downloader</string>
     <string name="status_ready">Ready</string>
+    <string name="open_videos">Open videos</string>
+    <string name="add_videos">+ Add</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="reset_trim">Reset</string>
+    <string name="mode_save_clip">Save clip</string>
+    <string name="mode_compress">Compress MP4</string>
+    <string name="mode_frames_pdf">Frames PDF</string>
+    <string name="save_clip_note">Exports the selected range as a separate high-quality MP4 with original resolution and audio preserved. Your original video is never modified.</string>
+    <string name="copy_log">Copy log</string>
+    <string name="session_log">Session log</string>
+    <string name="back_to_source">Back to source</string>
 </resources>

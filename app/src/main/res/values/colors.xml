@@ -1,7 +1,12 @@
 <resources>
     <color name="shosho_background">#2B2B2B</color>
     <color name="shosho_surface">#383838</color>
+    <color name="shosho_surface_alt">#222222</color>
+    <color name="shosho_border">#4D4D4D</color>
     <color name="shosho_accent">#0078D7</color>
+    <color name="shosho_accent_muted">#264F78</color>
     <color name="shosho_text">#F0F0F0</color>
     <color name="shosho_text_secondary">#B0B0B0</color>
+    <color name="shosho_error">#FF7B72</color>
+    <color name="shosho_success">#7EE787</color>
 </resources>

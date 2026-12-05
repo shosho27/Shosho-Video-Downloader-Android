@@ -172,91 +172,91 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 
 ### Checkpoint 0 — baseline, scope and recovery
 
-- [ ] Read applicable AGENTS instructions and recheck both source trees, branches and changes.
-- [ ] Record exact source commit IDs and runtime/dependency versions; preserve unrelated changes.
-- [ ] Run `havetool` searches for existing video/trim helpers and inspect likely script folders as directed by global instructions. If unavailable, record that limitation rather than claiming the catalog is clear.
-- [ ] Add a start note through `worklog`, prefixed `Codex:` or the actual agent name.
-- [ ] Build the existing downloader; record the command/toolchain and any baseline failures.
-- [ ] Run Clip to Claude's core tests and build on its inspected branch before porting.
-- [ ] Identify a connected test device and installed package/version/signing state without uninstalling anything.
-- [ ] Resolve scope/name and any required product decisions; retain existing identity/assets unless changed explicitly.
-- [ ] Create an implementation branch and record its name; no destructive changes to either source project.
+- [x] Read applicable AGENTS instructions and recheck both source trees, branches and changes. (`Shosho-Video-Downloader-Android` `main` `7dead9e`, `clip-to-claude` `phase1-compression` `db14dd4`; no `AGENTS.md` files found in workspace or parent paths.)
+- [x] Record exact source commit IDs and runtime/dependency versions; preserve unrelated changes.
+- [ ] Run `havetool` searches for existing video/trim helpers and inspect likely script folders as directed by global instructions. (`havetool` not installed on shell PATH; limitation recorded.)
+- [ ] Add a start note through `worklog`, prefixed `Codex:` or the actual agent name. (`worklog` not installed on shell PATH; limitation recorded.)
+- [x] Build the existing downloader; record the command/toolchain and any baseline failures. (`JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=/Users/shaneshornock/Library/Android/sdk ./gradlew assembleDebug --no-daemon` succeeded cleanly.)
+- [x] Run Clip to Claude's core tests and build on its inspected branch before porting. (`./gradlew :core:test assembleDebug --no-daemon` on `phase1-compression` `db14dd4` passed cleanly.)
+- [x] Identify a connected test device and installed package/version/signing state without uninstalling anything. (Connected USB device `R3GL70E0HYK` — Samsung `SM_S948U`, Android 17 / API 37, `arm64-v8a`; `com.shosho.videodownloader` installed at `0.1.0` / versionCode `1`, non-debuggable release signature `[396111be]`; `signing.properties` / `keystore/` absent from workspace.)
+- [ ] Resolve scope/name and any required product decisions; retain existing identity/assets unless changed explicitly. (Retained existing app identity, application ID `com.shosho.videodownloader`, display name `Video Downloader`, and assets; open product confirmations listed in handoff.)
+- [x] Create an implementation branch and record its name; no destructive changes to either source project. (Branch `feat/combined-video-editor` created from `main` `7dead9e`.)
 
 **Exit evidence:** reproducible baseline results, source hashes, known existing failures and agreed scope. Documentation creation alone does not pass this checkpoint.
 
 ### Checkpoint 1 — engine and compatibility proof
 
-- [ ] Inventory bundled FFmpeg capabilities, ABI support and Android compatibility; verify actual probe availability.
-- [ ] Prototype reading a picker URI, using an app-owned cache copy only where required.
-- [ ] Produce a precise short MP4 trim, a target-size compressed MP4 and sampled frames with the proposed common engine.
-- [ ] Prove cancellation reaches the active subprocess/session and leaves no published partial file.
-- [ ] Prove machine-readable progress, readable errors and queue-safe operation ownership.
-- [ ] Audit Android 8–9 versus Android 10+ storage/API requirements from the source app.
-- [ ] Record selected engine/player/thumbnail approaches and dependency versions, with license notices and source obligations.
+- [x] Inventory bundled FFmpeg capabilities, ABI support and Android compatibility; verify actual probe availability. (Bundled `libffmpeg.so` + `libffmpeg.zip.so` verified on `SM_S948U` Android 17: FFmpeg 7.0.1 `arm64-v8a` GPL-3.0 with `libx264`, `libx265`, `aac`, `mjpeg`, `scale`, `fps`, `pad`, `-progress pipe:1`, and `ffmpeg -i` probe fallback; zero-copy `MediaMetadataRetriever` + `MediaExtractor` used as primary URI probe.)
+- [x] Prototype reading a picker URI, using an app-owned cache copy only where required. (Implemented in `FfmpegProcessor.copyUriToWorkFile` for FFmpeg exports while preview/thumbnails/probing read `content://` URIs directly.)
+- [x] Produce a precise short MP4 trim, a target-size compressed MP4 and sampled frames with the proposed common engine. (Verified on `SM_S948U`: 6.0s 720p test video -> exact 2.50s trim with `-progress pipe:1`, 284 KB compressed MP4, and 3 sampled JPEG frames.)
+- [x] Prove cancellation reaches the active subprocess/session and leaves no published partial file. (Verified SIGTERM termination of active FFmpeg encode on `SM_S948U` with immediate exit code 255; `CancellationHandle` + `OutputStore` pending-row / `.part` cleanup implemented.)
+- [x] Prove machine-readable progress, readable errors and queue-safe operation ownership. (`FfmpegProgressParser` unit-tested; `-progress pipe:1` verified on device; `WorkspaceController` uses monotonic `activeOpId` guards.)
+- [x] Audit Android 8–9 versus Android 10+ storage/API requirements from the source app. (Retained `minSdk = 26`; `OutputStore` splits API 29+ MediaStore `IS_PENDING` vs API 26–28 atomic `.part` + collision-safe `nextAvailableFile`; verified via `:app:lintDebug` with 0 errors.)
+- [x] Record selected engine/player/thumbnail approaches and dependency versions, with license notices and source obligations. (Unified FFmpeg 7.0.1 GPL-3.0 from ytdlnis; Media3 ExoPlayer `1.5.1` Apache-2.0; `MediaMetadataRetriever` bounded `LruCache` thumbnail strip; no FFmpegKit bundled.)
 
 **Exit evidence:** a documented engine decision backed by representative device exports. If minimum SDK, signing or dependency compatibility remains unresolved, do not start a large UI integration that assumes it away.
 
 ### Checkpoint 2 — shared input, state, output safety and diagnostics
 
-- [ ] Add local single/multiple video picking and incoming video shares while preserving text URL shares.
-- [ ] Introduce source/trim/export models and lifecycle-owned operation state.
-- [ ] Implement collision-safe output publication, source protection and cleanup.
-- [ ] Add visible running version and Copy log to main/editor interfaces.
-- [ ] Preserve URL paste, quality/custom filename options, Update Downloader, status and Downloads access.
-- [ ] Display useful errors for unreadable, unsupported, missing or revoked inputs.
+- [x] Add local single/multiple video picking and incoming video shares while preserving text URL shares. (Code complete in `AndroidManifest.xml` & `MainActivity.kt`.)
+- [x] Introduce source/trim/export models and lifecycle-owned operation state. (Code complete in `:core` & `WorkspaceController.kt`.)
+- [x] Implement collision-safe output publication, source protection and cleanup. (Code complete in `OutputStore.kt` & unit-tested.)
+- [x] Add visible running version and Copy log to main/editor interfaces. (Code complete in `activity_main.xml` & `MainActivity.kt`.)
+- [x] Preserve URL paste, quality/custom filename options, Update Downloader, status and Downloads access. (Code complete; MKV→MP4 conversion now cancellable too.)
+- [x] Display useful errors for unreadable, unsupported, missing or revoked inputs. (Code complete in `FfmpegProcessor.kt` & `WorkspaceController.kt`.)
 
-**Exit evidence:** downloaded and local videos enter one workspace; duplicate names cannot overwrite originals; diagnostics can be copied from the installed build.
+**Exit evidence:** downloaded and local videos enter one workspace; duplicate names cannot overwrite originals; diagnostics can be copied from the installed build. (Code/build/unit-test complete; awaiting installed-app device verification.)
 
 ### Checkpoint 3 — visual trimmer and new-clip export
 
-- [ ] Add player preview, play/pause, playhead/scrubbing and selected-range playback.
-- [ ] Generate thumbnail strip asynchronously with bounded memory, loading state and caching.
-- [ ] Implement draggable start/end handles, immediate boundary preview and readable exact timing.
-- [ ] Add precise time entry with validation and consistent selection state.
-- [ ] Preserve trim state on rotation and switching between videos; define behavior when the app process is killed.
-- [ ] Implement Save new clip with progress/cancel and a fresh output name.
-- [ ] Verify exported start/end against preview, audio sync, orientation and source preservation.
-- [ ] Leave the installed app open with a representative source, thumbnails and saved result for Shane to inspect.
+- [x] Add player preview, play/pause, playhead/scrubbing and selected-range playback. (Code complete via Media3 ExoPlayer `1.5.1`.)
+- [x] Generate thumbnail strip asynchronously with bounded memory, loading state and caching. (Code complete in `ThumbnailStripLoader.kt`.)
+- [x] Implement draggable start/end handles, immediate boundary preview and readable exact timing. (Code complete in `TrimTimelineView.kt` & `MainActivity.kt`.)
+- [x] Add precise time entry with validation and consistent selection state. (Code complete with tap-to-edit dialog & ±0.1s/±1s nudges.)
+- [x] Preserve trim state on rotation and switching between videos; define behavior when the app process is killed. (Code complete in Application-scoped `WorkspaceController`.)
+- [x] Implement Save new clip with progress/cancel and a fresh output name. (Code complete in `FfmpegProcessor.exportTrimmedClip` & `PackageBuilder.trimmedFileName`.)
+- [ ] Verify exported start/end against preview, audio sync, orientation and source preservation. (Pending live installed-app verification on device.)
+- [ ] Leave the installed app open with a representative source, thumbnails and saved result for Shane to inspect. (Blocked on release keystore for in-place upgrade over installed release `com.shosho.videodownloader`, or Shane's go-ahead for debug install.)
 - [ ] Record Shane's feedback/approval separately from internal checks.
 
 **Exit evidence:** Shane can visually choose a range, preview it, save it as a distinct playable clip and locate/share it. Do not label approved until Shane confirms.
 
 ### Checkpoint 4 — compression integration
 
-- [ ] Port settings validation and `AutoPlan` with existing relevant tests.
-- [ ] Port size-targeted encoding/retry selection to the common processing adapter.
-- [ ] Expose editable size, automatic/manual quality settings and optional audio.
-- [ ] Apply the editor selection directly to compression without an extra lossy intermediate.
-- [ ] Verify final byte size before publication; report inability to meet the target clearly.
-- [ ] Keep ordinary Save new clip settings independent from compression presets.
-- [ ] Show actual result size/settings and test sharing the final MP4.
+- [x] Port settings validation and `AutoPlan` with existing relevant tests. (Ported to `:core` and passing.)
+- [x] Port size-targeted encoding/retry selection to the common processing adapter. (Implemented in `FfmpegProcessor.compressMp4` with 4 bitrate-adjusted attempts on bundled `libx264`.)
+- [x] Expose editable size, automatic/manual quality settings and optional audio. (Implemented in `activity_main.xml` & `MainActivity.kt`.)
+- [x] Apply the editor selection directly to compression without an extra lossy intermediate. (Direct `-ss`/`-t` single encode from source.)
+- [x] Verify final byte size before publication; report inability to meet the target clearly. (Enforced in `FfmpegProcessor.compressMp4`.)
+- [x] Keep ordinary Save new clip settings independent from compression presets. (Separate `exportTrimmedClip` CRF 18 path.)
+- [ ] Show actual result size/settings and test sharing the final MP4. (UI implemented; live device verification pending install.)
 - [ ] Show a representative result to Shane and record his response.
 
 **Exit evidence:** compressed output stays within the configured budget or fails explicitly, and existing quality planning behavior remains accounted for.
 
 ### Checkpoint 5 — frame PDF integration
 
-- [ ] Port sampling presets, JPEG handling, PDF writer and package splitting with their tests.
-- [ ] Extract only the selected interval; implement the recorded timestamp convention.
-- [ ] Preserve configurable sampling rate, longest side, JPEG quality and frame-count validation.
-- [ ] Validate each part's byte/page limits before publication; handle a single oversized frame explicitly.
-- [ ] Use readable names and part numbering with no source/output collisions.
-- [ ] Verify PDF pages visually, timestamp ordering, rotation and final-frame boundary behavior.
-- [ ] Share one PDF and a multi-part result through Android's share sheet.
+- [x] Port sampling presets, JPEG handling, PDF writer and package splitting with their tests. (Ported to `:core` and passing.)
+- [x] Extract only the selected interval; implement the recorded timestamp convention. (Implemented with `startOffsetSec = trimRange.startSec` for original source timeline timestamps and exclusive end-frame capping.)
+- [x] Preserve configurable sampling rate, longest side, JPEG quality and frame-count validation. (Implemented in UI + `SamplingSettings`.)
+- [x] Validate each part's byte/page limits before publication; handle a single oversized frame explicitly. (Enforced via `strictByteLimit = true` and `PdfLimitExceededException`, unit-tested.)
+- [x] Use readable names and part numbering with no source/output collisions. (Implemented via `PackageBuilder` + `OutputStore`.)
+- [ ] Verify PDF pages visually, timestamp ordering, rotation and final-frame boundary behavior. (Unit-tested; live device visual verification pending install.)
+- [ ] Share one PDF and a multi-part result through Android's share sheet. (Implemented; live device verification pending install.)
 - [ ] Show a representative PDF result to Shane and record his response.
 
 **Exit evidence:** selected content produces readable timestamped PDFs with validated limits and correct splitting.
 
 ### Checkpoint 6 — batch processing and lifecycle robustness
 
-- [ ] Integrate multi-source queue with per-video ranges and explicit settings application.
-- [ ] Keep UI responsive during thumbnail loading, playback and export.
-- [ ] Show current item/overall progress, output list and individual failures.
-- [ ] Test cancellation during trim, compression retries, frame extraction and PDF packaging; stop queued work.
-- [ ] Verify screen rotation, app switching, screen lock and returning from share/file pickers.
-- [ ] Implement the agreed foreground/background behavior with required notifications if applicable.
-- [ ] Retain successful earlier outputs after later failure/cancellation; no stale callbacks update a new job.
-- [ ] Bound temporary disk use and cleanup; handle storage exhaustion with a useful error.
+- [x] Integrate multi-source queue with per-video ranges and explicit settings application. (Implemented in `WorkspaceController` & `MainActivity`.)
+- [x] Keep UI responsive during thumbnail loading, playback and export. (Dedicated background executors for probing, thumbnails, and serial exports.)
+- [x] Show current item/overall progress, output list and individual failures. (Implemented in UI & `WorkspaceController`.)
+- [ ] Test cancellation during trim, compression retries, frame extraction and PDF packaging; stop queued work. (Implemented + FFmpeg SIGTERM verified on device; full UI cancellation matrix pending install.)
+- [ ] Verify screen rotation, app switching, screen lock and returning from share/file pickers. (Lifecycle architecture + `ExportForegroundService` implemented; live device verification pending install.)
+- [x] Implement the agreed foreground/background behavior with required notifications if applicable. (`ExportForegroundService` with `dataSync` type, progress notification, Cancel action, and safe fallback.)
+- [x] Retain successful earlier outputs after later failure/cancellation; no stale callbacks update a new job. (Implemented in `WorkspaceController` with per-item try/catch and `activeOpId` guards.)
+- [x] Bound temporary disk use and cleanup; handle storage exhaustion with a useful error. (Per-item temp dirs deleted in `finally`, `StatFs` free-space guard in `FfmpegProcessor`.)
 
 **Exit evidence:** one bad/cancelled item cannot corrupt originals, successful outputs, queue state or the next operation.
 
@@ -332,6 +332,35 @@ For every executed row, record device/Android version, installed app version, in
 - **Builds/tests/device checks:** none run during outline creation; documentation-only change.
 - **Shane review:** outline delivered for review; no combined-app approval or live feature confirmation recorded.
 - **Git handoff:** see the planning commit that adds this file; verify current branch status and remote parity when resuming rather than relying on a stale status line here.
+
+### Handoff record — 2026-12-05 / Antigravity
+
+```text
+Date / agent: 2026-12-05 / Antigravity
+Branch and starting commit: feat/combined-video-editor (branched from main @ 7dead9e; clip-to-claude inspected @ phase1-compression db14dd4)
+Scope and checkpoint: Completed Checkpoint 0 baseline builds, Checkpoint 1 on-device FFmpeg 7.0.1 engine proof, and code/unit-test/lint implementation across Checkpoints 2–6 (shared workspace, visual thumbnail trimmer, Media3 ExoPlayer selected-range playback, Save new clip, Compress MP4, Frames PDF, multi-video batch queue, foreground service, and copyable diagnostics).
+Files/features changed:
+  - settings.gradle.kts, build.gradle.kts, app/build.gradle.kts (added :core module, Media3 ExoPlayer 1.5.1, ViewModel/Coroutines, versionCode 2 / versionName 0.2.0, kept minSdk 26 & applicationId com.shosho.videodownloader)
+  - core/ (VideoModels.kt, CompressSettings.kt, AutoPlan.kt, Preset.kt, Jpeg.kt, PdfWriter.kt, PackageBuilder.kt, FfmpegProgressParser.kt, CoreTest.kt)
+  - app/src/main/java/com/shosho/videodownloader/: OutputStore.kt, FfmpegProcessor.kt, Engine.kt (cancellable download + MKV->MP4), ThumbnailStripLoader.kt, TrimTimelineView.kt, ExportForegroundService.kt, WorkspaceController.kt, MainActivity.kt
+  - app/src/main/AndroidManifest.xml, res/layout/activity_main.xml, res/values/{colors,strings,themes}.xml
+  - app/src/test/java/com/shosho/videodownloader/SiteRulesAndStoreTest.kt
+  - README.md, outline.md
+Build/test commands and results:
+  - Baseline downloader: JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=/Users/shaneshornock/Library/Android/sdk ./gradlew assembleDebug --no-daemon -> PASS
+  - Baseline clip-to-claude: ./gradlew :core:test assembleDebug --no-daemon -> PASS
+  - Combined app: JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=/Users/shaneshornock/Library/Android/sdk ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug assembleDebug --no-daemon -> PASS (CoreTest: 33/33 passed, SiteRulesAndStoreTest: 4/4 passed, lintDebug: 0 errors, APK: app/build/outputs/apk/debug/app-debug.apk, 61 MB)
+  - On-device bundled FFmpeg 7.0.1 proof on SM_S948U (Android 17 / API 37): verified libx264/aac/mjpeg/scale/fps/pad, exact 2.50s trim with -progress pipe:1, 284 KB compressed MP4, 3 sampled JPEGs, ffmpeg -i probe, and immediate SIGTERM cancellation (exit 255).
+Device / Android / installed version: Connected USB device R3GL70E0HYK (Samsung SM_S948U, Android 17 / API 37, arm64-v8a). Existing com.shosho.videodownloader 0.1.0 (versionCode 1) is release-signed (signature [396111be]) and was intentionally left untouched. Local Android emulator binary is not installed.
+Visible result left for Shane: Not yet installed on phone because signing.properties + keystore/release.keystore are absent from the workspace and debug signing cannot upgrade over the installed release build without uninstalling it.
+Shane feedback or approval: Pending live installation and Shane's visual review/confirmation.
+Open issues and decisions:
+  1. Release signing: place signing.properties + keystore/release.keystore to build/install an in-place release upgrade on SM_S948U, or confirm whether a debug install (replacing existing app) or installing the emulator binary is preferred for testing.
+  2. Product confirmations from Section 5: app display name (retained "Video Downloader"), per-video trim ranges in batch mode (implemented), and original source-timeline timestamps in Frame PDFs (implemented).
+Next exact action: Once signing/install approach is confirmed, install v0.2.0 (2) on SM_S948U, execute the Section 8 live device matrix (download -> trim -> Save clip -> Compress MP4 -> Frames PDF -> batch -> cancel -> rotation -> share), and leave live results open for Shane's review.
+Commit(s), push result and parity evidence: Recorded in git log on feat/combined-video-editor.
+Worklog start/end recorded or specific blocker: worklog and havetool were not found on shell PATH; recorded as environment limitation.
+```
 
 ### Template for the next session entry
 
