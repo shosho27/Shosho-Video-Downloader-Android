@@ -10,7 +10,7 @@
     <string name="cancel">Cancel</string>
     <string name="open_downloads">Folder</string>
     <string name="share">Share</string>
-    <string name="trim_prepare">Trim / prepare</string>
+    <string name="trim_prepare">Trim /\nCompress</string>
     <string name="custom_name_hint">Custom file name (optional)</string>
     <string name="update_downloader">Update Downloader</string>
     <string name="status_ready">Ready</string>
@@ -19,11 +19,15 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="reset_trim">Reset</string>
-    <string name="mode_save_clip">Save clip</string>
-    <string name="mode_compress">Compress MP4</string>
-    <string name="mode_frames_pdf">Frames PDF</string>
+    <string name="mode_save_clip">Save\nclip</string>
+    <string name="mode_compress">Compress\nMP4</string>
+    <string name="mode_frames_pdf">Frames\nPDF</string>
     <string name="save_clip_note">Exports the selected range as a separate high-quality MP4 with original resolution and audio preserved. Your original video is never modified.</string>
     <string name="copy_log">Copy log</string>
     <string name="session_log">Session log</string>
     <string name="back_to_source">Back to source</string>
+    <string name="session_log_collapsed">▸ Session log</string>
+    <string name="session_log_expanded">▾ Session log</string>
+    <string name="log_expand">Expand session log</string>
+    <string name="log_collapse">Collapse session log</string>
 </resources>

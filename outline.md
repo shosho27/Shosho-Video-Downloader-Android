@@ -12,7 +12,7 @@ Combine three functions in the existing Shosho Video Downloader Android app:
 
 One installed app should handle the complete workflow. Users must also be able to open videos already on their phone without downloading anything.
 
-**This file is a plan, not an implementation report.** No combined interface, thumbnail trimmer, or imported Clip to Claude feature has been implemented as part of writing it. Earlier time estimates were informal; re-estimate after the engine and device checkpoints below.
+**Current status:** the combined app is implemented and release-signed **0.2.3 (5)** is installed on Shane's Samsung phone. Shane has reviewed the initial interface; follow-up button alignment, custom naming and collapsible logs are implemented and installed for his confirmation. The detailed device matrix and remaining unchecked acceptance items still apply. Earlier source baselines and dated handoff records below are historical evidence; use the latest handoff for the next action.
 
 ### Status legend
 
@@ -201,11 +201,11 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 - [x] Add local single/multiple video picking and incoming video shares while preserving text URL shares. (Code complete in `AndroidManifest.xml` & `MainActivity.kt`.)
 - [x] Introduce source/trim/export models and lifecycle-owned operation state. (Code complete in `:core` & `WorkspaceController.kt`.)
 - [x] Implement collision-safe output publication, source protection and cleanup. (Code complete in `OutputStore.kt` & unit-tested.)
-- [x] Add visible running version and Copy log to main/editor interfaces. (Code complete in `activity_main.xml` & `MainActivity.kt`.)
+- [x] Add visible running version and Copy log to main/editor interfaces. (Installed 0.2.3; shared collapsible session log on both tabs, closed by default, Copy log remains visible.)
 - [x] Preserve URL paste, quality/custom filename options, Update Downloader, status and Downloads access. (Code complete; MKV→MP4 conversion now cancellable too.)
 - [x] Display useful errors for unreadable, unsupported, missing or revoked inputs. (Code complete in `FfmpegProcessor.kt` & `WorkspaceController.kt`.)
 
-**Exit evidence:** downloaded and local videos enter one workspace; duplicate names cannot overwrite originals; diagnostics can be copied from the installed build. (Code/build/unit-test complete; awaiting installed-app device verification.)
+**Exit evidence:** downloaded and local videos enter one workspace; duplicate names cannot overwrite originals; diagnostics can be copied from the installed build. (Code/build/unit-test complete; installed; full device verification remains outstanding.)
 
 ### Checkpoint 3 — visual trimmer and new-clip export
 
@@ -216,8 +216,8 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 - [x] Preserve trim state on rotation and switching between videos; define behavior when the app process is killed. (Code complete in Application-scoped `WorkspaceController`.)
 - [x] Implement Save new clip with progress/cancel and a fresh output name. (Code complete in `FfmpegProcessor.exportTrimmedClip` & `PackageBuilder.trimmedFileName`.)
 - [ ] Verify exported start/end against preview, audio sync, orientation and source preservation. (Pending live installed-app verification on device.)
-- [ ] Leave the installed app open with a representative source, thumbnails and saved result for Shane to inspect. (Blocked on release keystore for in-place upgrade over installed release `com.shosho.videodownloader`, or Shane's go-ahead for debug install.)
-- [ ] Record Shane's feedback/approval separately from internal checks.
+- [x] Leave the installed app open with a representative source and thumbnails for Shane to inspect. (Signed upgrade installed; Shane reviewed the interface and supplied a screenshot and refinement requests. Export accuracy checks remain separate.)
+- [x] Record Shane's feedback/approval separately from internal checks. (Initial interface feedback: "This is really good"; subsequent button/naming/log requests recorded in latest handoff. Final acceptance remains open.)
 
 **Exit evidence:** Shane can visually choose a range, preview it, save it as a distinct playable clip and locate/share it. Do not label approved until Shane confirms.
 
@@ -229,7 +229,7 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 - [x] Apply the editor selection directly to compression without an extra lossy intermediate. (Direct `-ss`/`-t` single encode from source.)
 - [x] Verify final byte size before publication; report inability to meet the target clearly. (Enforced in `FfmpegProcessor.compressMp4`.)
 - [x] Keep ordinary Save new clip settings independent from compression presets. (Separate `exportTrimmedClip` CRF 18 path.)
-- [ ] Show actual result size/settings and test sharing the final MP4. (UI implemented; live device verification pending install.)
+- [ ] Show actual result size/settings and test sharing the final MP4. (UI implemented; live device verification pending full device checks.)
 - [ ] Show a representative result to Shane and record his response.
 
 **Exit evidence:** compressed output stays within the configured budget or fails explicitly, and existing quality planning behavior remains accounted for.
@@ -241,8 +241,8 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 - [x] Preserve configurable sampling rate, longest side, JPEG quality and frame-count validation. (Implemented in UI + `SamplingSettings`.)
 - [x] Validate each part's byte/page limits before publication; handle a single oversized frame explicitly. (Enforced via `strictByteLimit = true` and `PdfLimitExceededException`, unit-tested.)
 - [x] Use readable names and part numbering with no source/output collisions. (Implemented via `PackageBuilder` + `OutputStore`.)
-- [ ] Verify PDF pages visually, timestamp ordering, rotation and final-frame boundary behavior. (Unit-tested; live device visual verification pending install.)
-- [ ] Share one PDF and a multi-part result through Android's share sheet. (Implemented; live device verification pending install.)
+- [ ] Verify PDF pages visually, timestamp ordering, rotation and final-frame boundary behavior. (Unit-tested; live device visual verification pending full device checks.)
+- [ ] Share one PDF and a multi-part result through Android's share sheet. (Implemented; live device verification pending full device checks.)
 - [ ] Show a representative PDF result to Shane and record his response.
 
 **Exit evidence:** selected content produces readable timestamped PDFs with validated limits and correct splitting.
@@ -252,8 +252,8 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 - [x] Integrate multi-source queue with per-video ranges and explicit settings application. (Implemented in `WorkspaceController` & `MainActivity`.)
 - [x] Keep UI responsive during thumbnail loading, playback and export. (Dedicated background executors for probing, thumbnails, and serial exports.)
 - [x] Show current item/overall progress, output list and individual failures. (Implemented in UI & `WorkspaceController`.)
-- [ ] Test cancellation during trim, compression retries, frame extraction and PDF packaging; stop queued work. (Implemented + FFmpeg SIGTERM verified on device; full UI cancellation matrix pending install.)
-- [ ] Verify screen rotation, app switching, screen lock and returning from share/file pickers. (Lifecycle architecture + `ExportForegroundService` implemented; live device verification pending install.)
+- [ ] Test cancellation during trim, compression retries, frame extraction and PDF packaging; stop queued work. (Implemented + FFmpeg SIGTERM verified on device; full UI cancellation matrix pending full device checks.)
+- [ ] Verify screen rotation, app switching, screen lock and returning from share/file pickers. (Lifecycle architecture + `ExportForegroundService` implemented; live device verification pending full device checks.)
 - [x] Implement the agreed foreground/background behavior with required notifications if applicable. (`ExportForegroundService` with `dataSync` type, progress notification, Cancel action, and safe fallback.)
 - [x] Retain successful earlier outputs after later failure/cancellation; no stale callbacks update a new job. (Implemented in `WorkspaceController` with per-item try/catch and `activeOpId` guards.)
 - [x] Bound temporary disk use and cleanup; handle storage exhaustion with a useful error. (Per-item temp dirs deleted in `finally`, `StatFs` free-space guard in `FfmpegProcessor`.)
@@ -262,15 +262,15 @@ Suggested data contracts, to refine before code: `VideoSource`, `VideoInfo`, `Tr
 
 ### Checkpoint 7 — regression, distribution and Shane's final review
 
-- [ ] Run meaningful core tests and Android build/lint checks appropriate to the final changes; record exact commands/results.
+- [x] Run meaningful core tests and Android build/lint checks appropriate to the final changes; record exact commands/results. (36 core tests previously passed; app suite now 5 tests including custom-name regression; signed release build/lint pass, 0 errors / 80 warnings.)
 - [ ] Smoke-test all six existing downloader sites with available public samples; record any externally blocked cases without marking them passed.
 - [ ] Verify updater, cancellation, naming, Downloads and sharing still behave correctly.
 - [ ] Complete the device matrix in section 8; document unsupported formats and untested devices.
-- [ ] Increment version name/code and verify the UI reports the installed build's actual version.
-- [ ] Verify release signing/in-place upgrade with existing downloader installation; preserve installed data.
+- [x] Increment version name/code and verify the UI reports the installed build's actual version. (0.2.3 / 5, observed in phone UI.)
+- [x] Verify release signing/in-place upgrade with existing downloader installation; preserve installed data. (Original key recovered from Drive; certificate matched, adb install -r succeeded without uninstall.)
 - [ ] Check required license notices, bundled source references and dependency documentation.
-- [ ] Update README with combined workflow, real limitations, build/install steps and evidence-based status.
-- [ ] Produce an appropriately signed installable APK; record its location and build commit.
+- [x] Update README with combined workflow, real limitations, build/install steps and evidence-based status. (0.2.3 workflows and remaining review requirements documented.)
+- [x] Produce an appropriately signed installable APK; record its location and build commit. (`app/build/outputs/apk/release/app-release.apk`; see current attributed interface/naming/log commit.)
 - [ ] Install/open the intended build and leave representative results available for Shane.
 - [ ] Record Shane's final acceptance; unresolved feedback remains open.
 - [ ] Stage only intended source/docs; exclude signing secrets, generated APKs/builds and unrelated files.
@@ -397,6 +397,21 @@ Worklog start/end: command not found on PATH; attempts failed, no diary entry re
 - Opened MainActivity and verified installed versionName `0.2.1`, versionCode `3`; UI exposes `v0.2.1 (3)` and `Copy log`. Left the app open for Shane.
 - Signing/installation blocker in earlier entries is resolved. The full functional device test matrix and Shane's acceptance remain pending; installation alone does not establish all feature correctness.
 - Next action: Shane's visual review, then the outstanding rotation/share, export/cancel, FPS and service-timeout device checks listed above.
+
+### Handoff record — 2026-12-05 / Codex interface, naming and log refinements
+
+- User requests: symmetrical rectangular buttons; custom download name must replace the original name/ID; align Trim / Compress with Share and Folder; twirl-down session logs on both Download and Trim & Prepare; update all documentation and push.
+- Implemented: 8dp button corners; fixed 48dp/56dp row heights; equal tab/output/action-row weights; disabled horizontal baseline alignment; deliberate line breaks and bounded text auto-sizing; matching playback controls; duration moved beneath equal Start/End controls. Download-result action renamed Trim / Compress.
+- Implemented: `Engine.downloadOutputTemplate` excludes all original title/ID fields when a custom name is supplied, accepts an optional video extension, escapes literal percent signs and sanitizes invalid filename characters. Default naming and collision safety remain intact. App unit regression covers custom names, extensions, decimal names, percent signs, unsafe paths and blank fallback.
+- Implemented: shared Session log toggle on both tabs, default collapsed; arrow and accessibility label change with state; Copy log always visible; expanded state lives in WorkspaceController so rotation/tab switches retain it.
+- Installed signed 0.2.3 / versionCode 5 in place on Samsung SM_S948U. Running UI version observed; representative workspace/thumbnail/control layout visually inspected. Earlier 0.2.2 was an intermediate installed preview, superseded by 0.2.3.
+- Validation: `:app:testDebugUnitTest` PASS (5 app tests); existing 36 core tests passed in preceding review-fix session and core logic did not change here. `:app:assembleRelease :app:lintDebug --offline` PASS; lint 0 errors / 80 warnings. `git diff --check` PASS.
+- Visual evidence: `/private/tmp/shosho-023-download.png` captured installed workspace 0.2.3 with rectangular aligned controls and readable Reset; earlier 0.2.2 screenshots are intermediate and should not be used as final evidence.
+- Shane is actively testing on the phone. Avoid fighting his navigation while doing UI automation. Final confirmation of button appearance and log expand/collapse remains his review; do not mark the full acceptance matrix complete.
+- README and current checkpoint status updated; historical handoff entries preserved. Signing assets remain local/Git-ignored; no secrets or APKs should be staged.
+- Next action: collect Shane's visual feedback, verify twirl-down interactions on both pages and the remaining functional device matrix when the phone is available. Do not reinstall again merely for unrelated documentation changes.
+- Commit/push: current attributed interface/naming/log commit on feat/combined-video-editor; check local/remote parity on resume.
+- Worklog: command unavailable on PATH; start attempt failed, no diary entry recorded.
 
 ### Template for the next session entry
 

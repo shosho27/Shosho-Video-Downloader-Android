@@ -114,11 +114,6 @@ object Engine {
         customName: String?,
     ): List<String> {
         val selector = SiteRules.formatSelectorForUrl(url, heightCap)
-        val nameTemplate = if (!customName.isNullOrBlank()) {
-            customName.replace("%", "%%")
-        } else {
-            "%(title,description,uploader).140B"
-        }
         val ytDlpInvocation = if (updatedYtDlp(context).exists()) {
             listOf(pythonExe(context).absolutePath, updatedYtDlp(context).absolutePath)
         } else {
@@ -131,13 +126,23 @@ object Engine {
             "-f", selector,
             "--merge-output-format", "mp4/mkv",
             "-P", workDir.absolutePath,
-            "-o", "$nameTemplate [%(id)s].%(ext)s",
+            "-o", downloadOutputTemplate(customName),
             "--print", "after_move:$FILE_MARKER%(filepath)j",
             "--progress-template", "download:$PROGRESS_MARKER%(progress._percent_str)s",
             "--ffmpeg-location", ffmpegExe(context).absolutePath,
             "--js-runtimes", "quickjs:${qjsExe(context).absolutePath}",
             "--", url,
         )
+    }
+
+    /** A custom name replaces all source-title/ID fields; only the real extension is appended. */
+    internal fun downloadOutputTemplate(customName: String?): String {
+        if (customName.isNullOrBlank()) return "%(title,description,uploader).140B [%(id)s].%(ext)s"
+        val base = customName.trim()
+            .replace(Regex("(?i)\\.(mp4|mkv|mov|webm|avi|m4v)$"), "")
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), "_")
+            .trim().trim('.').ifBlank { "video" }
+        return base.replace("%", "%%") + ".%(ext)s"
     }
 
     class UpdateResult(val version: String?, val error: String?)

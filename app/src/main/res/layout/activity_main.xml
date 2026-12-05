@@ -22,6 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <TextView
@@ -46,13 +47,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/tabDownloadButton"
                 style="@style/CompactButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:layout_weight="1"
                 android:text="@string/tab_download" />
 
@@ -60,7 +62,7 @@
                 android:id="@+id/tabWorkspaceButton"
                 style="@style/CompactButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:text="@string/tab_workspace" />
@@ -108,6 +110,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <com.google.android.material.textfield.TextInputEditText
@@ -124,7 +127,7 @@
                         android:id="@+id/pasteButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:text="@string/paste" />
                 </LinearLayout>
@@ -166,13 +169,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/downloadCancelButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
                         android:enabled="false"
                         android:text="@string/cancel" />
@@ -181,7 +185,7 @@
                         android:id="@+id/downloadButton"
                         style="@style/CompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:layout_weight="2"
                         android:text="@string/download" />
@@ -191,14 +195,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/trimDownloadedButton"
                         style="@style/CompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1.4"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
                         android:enabled="false"
                         android:text="@string/trim_prepare" />
 
@@ -206,7 +211,7 @@
                         android:id="@+id/downloadShareButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:enabled="false"
@@ -216,7 +221,7 @@
                         android:id="@+id/openDownloadsButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:text="@string/open_downloads" />
@@ -226,13 +231,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/quickOpenVideosButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
                         android:text="@string/open_videos" />
 
@@ -240,7 +246,7 @@
                         android:id="@+id/updateButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:text="@string/update_downloader" />
@@ -259,13 +265,14 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/openVideosButton"
                         style="@style/CompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
                         android:text="@string/open_videos" />
 
@@ -273,7 +280,7 @@
                         android:id="@+id/addVideosButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:text="@string/add_videos"
                         android:visibility="gone" />
@@ -315,13 +322,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <Button
                                 android:id="@+id/prevVideoButton"
                                 style="@style/SecondaryCompactButton"
                                 android:layout_width="40dp"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:text="&lt;" />
 
                             <TextView
@@ -342,14 +350,14 @@
                                 android:id="@+id/nextVideoButton"
                                 style="@style/SecondaryCompactButton"
                                 android:layout_width="40dp"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:text="&gt;" />
 
                             <Button
                                 android:id="@+id/toggleQueueSummaryButton"
                                 style="@style/SecondaryCompactButton"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:layout_marginStart="6dp"
                                 android:text="Queue" />
                         </LinearLayout>
@@ -371,6 +379,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <LinearLayout
@@ -401,7 +410,7 @@
                             android:id="@+id/removeVideoButton"
                             style="@style/SecondaryCompactButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
                             android:text="Remove" />
                     </LinearLayout>
@@ -423,17 +432,20 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:gravity="center_vertical"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/playPauseButton"
                             style="@style/CompactButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_width="88dp"
+                            android:layout_height="48dp"
                             android:text="@string/play" />
 
                         <TextView
                             android:id="@+id/playheadTimeText"
+                            android:gravity="center"
+                            android:layout_marginEnd="10dp"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
@@ -445,9 +457,10 @@
 
                         <Button
                             android:id="@+id/resetTrimButton"
+                            android:maxLines="1"
                             style="@style/SecondaryCompactButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_width="88dp"
+                            android:layout_height="48dp"
                             android:text="@string/reset_trim" />
                     </LinearLayout>
 
@@ -465,35 +478,37 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:gravity="center_vertical"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/startTimeButton"
                             style="@style/SecondaryCompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="56dp"
                             android:layout_weight="1"
-                            android:text="Start 00:00.0" />
+                            android:text="Start\n00:00.0" />
+
+                        <Button
+                            android:id="@+id/endTimeButton"
+                            android:layout_marginStart="8dp"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="56dp"
+                            android:layout_weight="1"
+                            android:text="End\n00:00.0" />
+                    </LinearLayout>
 
                         <TextView
                             android:id="@+id/selectedDurationText"
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="0.9"
+                            android:layout_marginTop="6dp"
                             android:fontFamily="monospace"
                             android:gravity="center"
                             android:text="Len 00:00.0"
                             android:textColor="@color/shosho_text_secondary"
                             android:textSize="12sp" />
-
-                        <Button
-                            android:id="@+id/endTimeButton"
-                            style="@style/SecondaryCompactButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="End 00:00.0" />
-                    </LinearLayout>
 
                     <!-- Output Mode Picker -->
                     <TextView
@@ -509,13 +524,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/modeSaveClipButton"
                             style="@style/CompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="56dp"
                             android:layout_weight="1"
                             android:text="@string/mode_save_clip" />
 
@@ -523,7 +539,7 @@
                             android:id="@+id/modeCompressButton"
                             style="@style/CompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="56dp"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
                             android:text="@string/mode_compress" />
@@ -532,7 +548,7 @@
                             android:id="@+id/modePdfButton"
                             style="@style/CompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="56dp"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
                             android:text="@string/mode_frames_pdf" />
@@ -591,6 +607,7 @@
                                 android:id="@+id/compressManualGroup"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:baselineAligned="false"
                                 android:orientation="horizontal"
                                 android:visibility="gone">
 
@@ -668,13 +685,14 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
+                                android:baselineAligned="false"
                                 android:orientation="horizontal">
 
                                 <Button
                                     android:id="@+id/presetTinyButton"
                                     style="@style/SecondaryCompactButton"
                                     android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
+                                    android:layout_height="48dp"
                                     android:layout_weight="1"
                                     android:text="Tiny" />
 
@@ -682,7 +700,7 @@
                                     android:id="@+id/presetBalancedButton"
                                     style="@style/SecondaryCompactButton"
                                     android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
+                                    android:layout_height="48dp"
                                     android:layout_marginStart="4dp"
                                     android:layout_weight="1"
                                     android:text="Balanced" />
@@ -691,7 +709,7 @@
                                     android:id="@+id/presetDetailedButton"
                                     style="@style/SecondaryCompactButton"
                                     android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
+                                    android:layout_height="48dp"
                                     android:layout_marginStart="4dp"
                                     android:layout_weight="1"
                                     android:text="Detailed" />
@@ -700,7 +718,7 @@
                                     android:id="@+id/presetMotionButton"
                                     style="@style/SecondaryCompactButton"
                                     android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
+                                    android:layout_height="48dp"
                                     android:layout_marginStart="4dp"
                                     android:layout_weight="1"
                                     android:text="Motion" />
@@ -710,6 +728,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="6dp"
+                                android:baselineAligned="false"
                                 android:orientation="horizontal">
 
                                 <LinearLayout
@@ -797,13 +816,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/exportCancelButton"
                             style="@style/SecondaryCompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_weight="1"
                             android:enabled="false"
                             android:text="@string/cancel" />
@@ -812,7 +832,7 @@
                             android:id="@+id/exportActionButton"
                             style="@style/CompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="2"
                             android:text="Save new clip" />
@@ -877,13 +897,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <Button
                                 android:id="@+id/resultsShareButton"
                                 style="@style/CompactButton"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/share" />
 
@@ -891,7 +912,7 @@
                                 android:id="@+id/resultsFolderButton"
                                 style="@style/SecondaryCompactButton"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1"
                                 android:text="@string/open_downloads" />
@@ -900,7 +921,7 @@
                                 android:id="@+id/resultsBackButton"
                                 style="@style/SecondaryCompactButton"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1"
                                 android:text="@string/back_to_source" />
@@ -922,27 +943,30 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
-                    <TextView
+                    <Button
+                        android:id="@+id/toggleLogButton"
+                        style="@style/SecondaryCompactButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
-                        android:text="@string/session_log"
-                        android:textColor="@color/shosho_text_secondary"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:layout_marginEnd="8dp"
+                        android:gravity="start|center_vertical"
+                        android:text="@string/session_log_collapsed" />
 
                     <Button
                         android:id="@+id/copyLogButton"
                         style="@style/SecondaryCompactButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
                         android:text="@string/copy_log" />
                 </LinearLayout>
 
                 <ScrollView
                     android:id="@+id/logScrollView"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="96dp"
                     android:layout_marginTop="4dp"

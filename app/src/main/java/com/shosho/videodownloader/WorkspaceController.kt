@@ -84,6 +84,7 @@ data class WorkspaceUiState(
     val exportCancelled: Boolean = false,
     // Diagnostics
     val logLines: List<String> = emptyList(),
+    val logExpanded: Boolean = false,
 ) {
     val activeVideo: VideoQueueItem? get() = queue.getOrNull(activeIndex)
     val isAnyJobRunning: Boolean get() = downloadRunning || exportRunning || updatingYtDlp
@@ -137,6 +138,10 @@ object WorkspaceController {
         } catch (_: Exception) {
             "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         }
+    }
+
+    fun toggleLog() {
+        _state.update { it.copy(logExpanded = !it.logExpanded) }
     }
 
     fun selectTab(tab: AppTab) {

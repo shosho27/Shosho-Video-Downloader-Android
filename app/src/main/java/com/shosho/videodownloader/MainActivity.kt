@@ -366,6 +366,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupDiagnosticsControls() {
+        binding.toggleLogButton.setOnClickListener { WorkspaceController.toggleLog() }
         binding.copyLogButton.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Shosho Video Log", WorkspaceController.buildCopyableLog()))
@@ -383,12 +384,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Top tabs
-        val workspaceTitle = if (state.queue.isEmpty()) {
-            getString(R.string.tab_workspace)
-        } else {
-            "${getString(R.string.tab_workspace)} (${state.queue.size})"
-        }
-        binding.tabWorkspaceButton.text = workspaceTitle
+        binding.tabWorkspaceButton.text = getString(R.string.tab_workspace)
         styleToggleButton(binding.tabDownloadButton, state.activeTab == AppTab.DOWNLOAD)
         styleToggleButton(binding.tabWorkspaceButton, state.activeTab == AppTab.WORKSPACE)
 
@@ -426,7 +422,14 @@ class MainActivity : AppCompatActivity() {
             renderActiveWorkspace(state, active)
         }
 
-        // Shared diagnostic log
+        // Shared diagnostic log: preserve its toggle across rotation and tab changes.
+        binding.logScrollView.visibility = if (state.logExpanded) View.VISIBLE else View.GONE
+        binding.toggleLogButton.setText(
+            if (state.logExpanded) R.string.session_log_expanded else R.string.session_log_collapsed,
+        )
+        binding.toggleLogButton.contentDescription = getString(
+            if (state.logExpanded) R.string.log_collapse else R.string.log_expand,
+        )
         val logBody = state.logLines.joinToString("\n")
         if (binding.logText.text.toString() != logBody) {
             binding.logText.text = logBody
@@ -479,9 +482,9 @@ class MainActivity : AppCompatActivity() {
         val curPlayhead = (player?.currentPosition ?: trim.startMs).coerceIn(0L, durMs)
         binding.trimTimelineView.isEnabled = durMs > 0L && !state.exportRunning
         binding.trimTimelineView.setTimelineData(durMs, trim, curPlayhead)
-        binding.startTimeButton.text = "Start ${formatTimeMs(trim.startMs)}"
-        binding.endTimeButton.text = "End ${formatTimeMs(trim.endMs)}"
-        binding.selectedDurationText.text = "Len ${formatTimeMs(trim.durationMs)}"
+        binding.startTimeButton.text = "Start\n${formatTimeMs(trim.startMs)}"
+        binding.endTimeButton.text = "End\n${formatTimeMs(trim.endMs)}"
+        binding.selectedDurationText.text = "Selected duration  ${formatTimeMs(trim.durationMs)}"
         binding.startTimeButton.isEnabled = durMs > 0L && !state.exportRunning
         binding.endTimeButton.isEnabled = durMs > 0L && !state.exportRunning
         binding.resetTrimButton.isEnabled = durMs > 0L && active.isTrimCustomized && !state.exportRunning

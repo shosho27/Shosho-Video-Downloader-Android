@@ -1,5 +1,7 @@
 # Shosho Video Downloader
 
+Current Android release: **0.2.3 (5)**, installed on Shane's Samsung phone on 2026-12-05.
+
 An Android app for one complete video workflow:
 
 1. **Download** public videos from YouTube, X/Twitter, Facebook, Instagram, TikTok, and LinkedIn (paste a link or share directly from any of those apps).
@@ -32,9 +34,9 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
 - **Quality:** Best available, Up to 1080p, or Up to 720p.
 - **Custom file name:** optional field — leave it blank and the app picks
   the video's title (falling back to its description or uploader if the
-  title is empty), or type your own name to use instead.
+  title is empty), or type a replacement name. A custom name saves as `Your name.mp4` without the source title or video ID; an optional `.mp4` suffix is not duplicated. Invalid filename characters are made safe and existing-file collisions still receive a numeric suffix.
 - **Cancel:** stops both an active download and any MKV→MP4 conversion.
-- **Trim / prepare:** sends the just-downloaded video directly into the visual trimmer workspace.
+- **Trim / Compress:** sends the just-downloaded video directly into the visual trimmer workspace.
 - **Share / Folder:** share the saved file through Android's share sheet or jump straight to Downloads.
 - **Update Downloader:** pulls the latest yt-dlp release (checksum-verified)
   without needing a new APK.
@@ -47,7 +49,18 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
 - **Frames PDF:** extracts sampled frames strictly within the selected interval into timestamped PDFs (original source timeline timestamps), automatically splitting at 100 pages / 28 MB per part (5,000-frame safety cap).
 - **Review fixes (0.2.1):** rotation no longer replays incoming video shares over existing trims/results; PDF packaging checks cancellation while writing frames and cleans up partial parts; background service timeouts cancel active work and stop the service. These lifecycle changes still need live installed-app verification.
 - **Batch queue:** each queued video keeps its own trim range (untouched videos default to full duration); exports run serially with separate overall/item progress, per-item failure reporting, and clean cancellation.
-- **Diagnostics:** running app version is displayed in the header; **Copy log** copies sanitized session diagnostics.
+- **Diagnostics on both tabs:** running app version is displayed in the header. Tap **▸ Session log** to expand it and **▾ Session log** to collapse it; it starts closed and keeps its state across tab changes/rotation. **Copy log** stays visible and copies the full sanitized log even when collapsed.
+
+## Latest interface refinements — 0.2.3
+
+- Rectangular buttons with consistent corners, heights and spacing; horizontal rows no longer align different-length labels by their text baselines.
+- Equal-width Download / Trim & Prepare tabs and Save clip / Compress MP4 / Frames PDF choices, with controlled label wrapping and text sizing.
+- Equal-width Trim / Compress, Share and Folder buttons on the download page.
+- Matching playback buttons and Start / End controls; selected duration has its own line.
+- Collapsible session log on both pages, with Copy log always accessible.
+- Custom download names replace all original-title/ID fields instead of appending an ID.
+
+The signed APK is generated at `app/build/outputs/apk/release/app-release.apk` (build output is Git-ignored).
 
 ## How it works
 
@@ -62,7 +75,7 @@ binaries are prebuilt Android ARM64 builds extracted from
 
 - **Core logic & unit tests (`:core` + `:app`):** Passing via `./gradlew :core:test :app:testDebugUnitTest`.
 - **Bundled FFmpeg 7.0.1 engine proof:** Verified natively on connected Samsung SM_S948U (Android 17 / API 37) for precise trimming with `-progress pipe:1`, size-targeted compression, JPEG frame extraction, probing, and SIGTERM subprocess cancellation.
-- **Combined app installation:** Release-signed `0.2.1` / versionCode `3` installed successfully as an in-place upgrade on Samsung SM_S948U on 2026-12-05. Running UI version and Copy log verified. Full feature/device matrix and Shane's visual acceptance remain pending.
+- **Combined app installation:** Release-signed `0.2.3` / versionCode `5` installed successfully as an in-place upgrade on Samsung SM_S948U on 2026-12-05. Running UI version verified. Shane reviewed the combined interface and requested the refinements below; final visual confirmation of these refinements and the full feature/device matrix remain pending.
 
 **Known gaps / limitations:**
 

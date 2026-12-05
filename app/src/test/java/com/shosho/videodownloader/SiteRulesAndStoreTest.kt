@@ -9,6 +9,15 @@ import org.junit.Test
 
 class SiteRulesAndStoreTest {
 
+    @Test fun customDownloadNameReplacesSourceTitleAndId() {
+        assertEquals("Practice.%(ext)s", Engine.downloadOutputTemplate("Practice"))
+        assertEquals("Practice.%(ext)s", Engine.downloadOutputTemplate(" Practice.MP4 "))
+        assertEquals("Drill 1.5.%(ext)s", Engine.downloadOutputTemplate("Drill 1.5"))
+        assertEquals("100%% effort.%(ext)s", Engine.downloadOutputTemplate("100% effort"))
+        assertEquals("bad_name.%(ext)s", Engine.downloadOutputTemplate("bad/name"))
+        assertEquals("%(title,description,uploader).140B [%(id)s].%(ext)s", Engine.downloadOutputTemplate(" "))
+    }
+
     @Test fun validatesSupportedSitesAndNormalizesLinkedIn() {
         assertEquals("https://youtu.be/abc123", SiteRules.validateUrl("https://youtu.be/abc123"))
         assertEquals(
