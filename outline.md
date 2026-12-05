@@ -388,6 +388,16 @@ Commit(s), push result and parity evidence: See attributed review-fix commit in 
 Worklog start/end: command not found on PATH; attempts failed, no diary entry recorded.
 ```
 
+### Handoff record — 2026-12-05 / Codex signing recovery and installation
+
+- Found the original signing backup in the private Google Drive folder: https://drive.google.com/drive/folders/1HcCli38LBHkjIFMta3nv_fDRzSXSHRQA (Shosho Video Downloader (Android)).
+- Restored `signing.properties` and `keystore/release.keystore` locally with owner-only file permissions; confirmed both remain Git-ignored. Do not commit them or copy their secret contents into logs/docs.
+- Signed release build passed with `:app:assembleRelease --offline`; verified certificate SHA-256 exactly matches the installed release certificate.
+- `adb install -r app/build/outputs/apk/release/app-release.apk` succeeded on Samsung SM_S948U, preserving the application identity without uninstalling it.
+- Opened MainActivity and verified installed versionName `0.2.1`, versionCode `3`; UI exposes `v0.2.1 (3)` and `Copy log`. Left the app open for Shane.
+- Signing/installation blocker in earlier entries is resolved. The full functional device test matrix and Shane's acceptance remain pending; installation alone does not establish all feature correctness.
+- Next action: Shane's visual review, then the outstanding rotation/share, export/cancel, FPS and service-timeout device checks listed above.
+
 ### Template for the next session entry
 
 ```text

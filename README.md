@@ -62,7 +62,7 @@ binaries are prebuilt Android ARM64 builds extracted from
 
 - **Core logic & unit tests (`:core` + `:app`):** Passing via `./gradlew :core:test :app:testDebugUnitTest`.
 - **Bundled FFmpeg 7.0.1 engine proof:** Verified natively on connected Samsung SM_S948U (Android 17 / API 37) for precise trimming with `-progress pipe:1`, size-targeted compression, JPEG frame extraction, probing, and SIGTERM subprocess cancellation.
-- **Combined app UI & in-place phone verification:** Implemented on branch `feat/combined-video-editor` (`0.2.1` / versionCode `3`), debug APK builds cleanly; live installed-app verification on Shane's phone requires release signing (`signing.properties` + `keystore/release.keystore`) or an explicit install decision so the existing release-signed `com.shosho.videodownloader` is preserved.
+- **Combined app installation:** Release-signed `0.2.1` / versionCode `3` installed successfully as an in-place upgrade on Samsung SM_S948U on 2026-12-05. Running UI version and Copy log verified. Full feature/device matrix and Shane's visual acceptance remain pending.
 
 **Known gaps / limitations:**
 
@@ -137,6 +137,11 @@ who installed v0.1.0 has to uninstall/reinstall instead of updating in
 place. Keep a copy of the `keystore/` folder and `signing.properties`
 somewhere safe outside this Mac - that's the only genuinely irreplaceable
 part of this project's local setup.
+
+The original signing files were restored on 2026-12-05 from the private
+[Android signing backup in Google Drive](https://drive.google.com/drive/folders/1HcCli38LBHkjIFMta3nv_fDRzSXSHRQA).
+This folder contains `release.keystore`, `signing.properties`, and backup instructions.
+The restored files remain local and Git-ignored; the release certificate matches the installed app.
 
 ## License
 
