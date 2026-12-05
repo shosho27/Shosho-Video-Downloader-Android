@@ -362,6 +362,32 @@ Commit(s), push result and parity evidence: Recorded in git log on feat/combined
 Worklog start/end recorded or specific blocker: worklog and havetool were not found on shell PATH; recorded as environment limitation.
 ```
 
+### Handoff record — 2026-12-05 / Codex review fixes
+
+```text
+Date / agent: 2026-12-05 / Codex
+Branch and starting commit: feat/combined-video-editor @ 8b49ef6
+Scope and checkpoint: Addressed the four review findings; no claim of final live-device acceptance.
+Files/features changed:
+  - MainActivity: consume initial share intent only on fresh Activity creation; onNewIntent still handles new shares. Rotation preserves the application-scoped queue, trim ranges and published results. Process-death workspace persistence remains out of scope.
+  - PackageBuilder/PdfWriter/WorkspaceController: cancellation checks during metadata scanning, part creation and streamed JPEG/PDF writes; track current part before writing so cancellation removes both completed temporary parts and the current partial part.
+  - CompressSettings/WorkspaceController/FfmpegProcessor: clamp requested FPS to known source metadata and enforce decoder source_fps ceiling in FFmpeg, with requested-cap fallback when decoder rate is unknown; output naming uses the resolved metadata-based rate.
+  - ExportForegroundService: Android 15+ onTimeout cancels work and immediately stops the service; cleanup uses stopService instead of starting a service just to stop it. Cancelled jobs stop reporting progress notifications.
+  - app version 0.2.1 / versionCode 3; README and this handoff updated.
+Build/test commands and results:
+  - JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=/Users/shaneshornock/Library/Android/sdk ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --offline -> PASS
+  - 36 core + 4 app unit tests passed; 3 added regressions cover FPS resolution, cancellation during an active PDF frame write (including completed/current part cleanup), and cancellation before packaging starts.
+  - lintDebug: 0 errors, 80 warnings (same count as reviewed baseline).
+  - Local FFmpeg synthetic 15 FPS source with requested 30 FPS cap -> 15 output frames / 15 FPS; validates the actual filter expression, not only settings logic. Local FFmpeg is not the bundled Android build.
+Device / installed app: Connected Samsung SM_S948U; installed signer SHA-256 differs from new debug APK. No install/uninstall or device settings changes performed.
+Visible artifact: app/build/outputs/apk/debug/app-debug.apk (0.2.1 / 3). app/build/outputs/apk/release/app-release-unsigned.apk is unsigned because local release signing configuration is absent.
+Shane feedback or approval: Pending live phone review. Builds and tests are internal verification only.
+Open issue: signing.properties is absent; debug APK cannot update installed release-signed app in place. Restore the original signing configuration/key to make an upgrade build; do not uninstall the current app as a workaround without Shane's instruction.
+Next exact action: Build/sign an in-place upgrade when original signing assets are available; verify shared video -> trim -> rotate retains selection/results, cancel during PDF packaging, and shortened Android service timeout behavior; leave live result for Shane.
+Commit(s), push result and parity evidence: See attributed review-fix commit in git log; verify local/remote branch parity on resume.
+Worklog start/end: command not found on PATH; attempts failed, no diary entry recorded.
+```
+
 ### Template for the next session entry
 
 ```text

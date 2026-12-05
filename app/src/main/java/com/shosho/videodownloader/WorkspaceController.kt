@@ -330,7 +330,7 @@ object WorkspaceController {
                     customName = customName,
                     cancelHandle = handle,
                     onProgress = { progress ->
-                        if (activeOpId != opId) return@download
+                        if (activeOpId != opId || handle.isCancelled) return@download
                         val pct = progress.percent ?: _state.value.downloadProgress
                         val status = "Downloading… ${progress.statusLine.trim()}"
                         _state.update { it.copy(downloadProgress = pct, downloadStatus = status) }
@@ -518,7 +518,7 @@ object WorkspaceController {
                     val prefix = if (batch.size > 1) "Video ${idx + 1}/${batch.size}: ${item.displayName}" else item.displayName
 
                     fun reportProgress(itemFrac: Double, detail: String) {
-                        if (activeOpId != opId) return
+                        if (activeOpId != opId || handle.isCancelled) return
                         val clamped = itemFrac.coerceIn(0.0, 1.0)
                         val overall = ((idx + clamped) / batch.size * 100.0).toInt().coerceIn(0, 100)
                         val itemPct = (clamped * 100.0).toInt().coerceIn(0, 100)
@@ -591,7 +591,7 @@ object WorkspaceController {
                                     appendLog("[$prefix] AutoPlan: $planDesc")
                                     baseSettings.copy(maxSide = plan.maxSide, fps = plan.fps)
                                 } else {
-                                    baseSettings
+                                    baseSettings.cappedToSourceFps(info.fps)
                                 }
                                 val outFps = resolved.fps ?: info.fps.takeIf { it in 1.0..120.0 }
                                 val outName = uniqueBase + PackageBuilder.c2cSuffix(outFps) + ".mp4"
@@ -633,6 +633,9 @@ object WorkspaceController {
                                     nameSuffix = PackageBuilder.c2cSuffix(pdfSettings.fps),
                                     startOffsetSec = trimRange.startSec,
                                     strictByteLimit = true,
+                                    checkCancelled = {
+                                        if (handle.isCancelled || activeOpId != opId) throw CancelledException()
+                                    },
                                 )
                                 framesDir.deleteRecursively()
                                 pdfs.forEach { pdf -> tempOutputs += pdf to pdf.name }

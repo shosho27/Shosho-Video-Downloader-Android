@@ -59,6 +59,17 @@ class ExportForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android gives only a few seconds to stop after its background time budget expires.
+        // Cancellation stops the subprocess and PDF writer; do not wait for worker cleanup here.
+        try {
+            WorkspaceController.appendLog("Android background processing time limit reached; cancelling active work.")
+            WorkspaceController.cancelActiveJob()
+        } finally {
+            stopSelfSafely()
+        }
+    }
+
     private fun stopSelfSafely() {
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -149,10 +160,8 @@ class ExportForegroundService : Service() {
 
         fun stop(context: Context) {
             val app = context.applicationContext
-            val intent = Intent(app, ExportForegroundService::class.java).apply {
-                action = ACTION_STOP
-            }
-            runCatching { app.startService(intent) }
+            // Cleanup must not create a new service after a timeout already stopped it.
+            runCatching { app.stopService(Intent(app, ExportForegroundService::class.java)) }
         }
     }
 }

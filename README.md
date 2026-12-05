@@ -43,8 +43,9 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
 - **Open videos / + Add:** pick one or multiple local videos using Android's document picker (preserving original filenames), or share single/multiple videos into the app.
 - **Visual trimmer:** drag the left/right trim handles on the thumbnail strip, scrub the playhead, preview playback strictly within the selected range, or tap **Start** / **End** to type exact times with ±0.1s / ±1s nudges.
 - **Save clip:** exports the selected interval as a separate high-quality MP4 (original resolution/orientation and audio preserved, collision-safe filename). Never modifies the original video.
-- **Compress MP4:** shrinks the selected interval directly from the source (no lossy intermediate) to fit an editable MB target (default 9.5 MB), with **Auto** quality planning (lowers frame rate before resolution, never upscales) or manual resolution/FPS and optional mono audio.
+- **Compress MP4:** shrinks the selected interval directly from the source (no lossy intermediate) to fit an editable MB target (default 9.5 MB), with **Auto** quality planning (lowers frame rate before resolution, never upscales) or manual resolution/FPS cap and optional mono audio. The FPS cap never raises the decoder-reported source frame rate.
 - **Frames PDF:** extracts sampled frames strictly within the selected interval into timestamped PDFs (original source timeline timestamps), automatically splitting at 100 pages / 28 MB per part (5,000-frame safety cap).
+- **Review fixes (0.2.1):** rotation no longer replays incoming video shares over existing trims/results; PDF packaging checks cancellation while writing frames and cleans up partial parts; background service timeouts cancel active work and stop the service. These lifecycle changes still need live installed-app verification.
 - **Batch queue:** each queued video keeps its own trim range (untouched videos default to full duration); exports run serially with separate overall/item progress, per-item failure reporting, and clean cancellation.
 - **Diagnostics:** running app version is displayed in the header; **Copy log** copies sanitized session diagnostics.
 
@@ -61,7 +62,7 @@ binaries are prebuilt Android ARM64 builds extracted from
 
 - **Core logic & unit tests (`:core` + `:app`):** Passing via `./gradlew :core:test :app:testDebugUnitTest`.
 - **Bundled FFmpeg 7.0.1 engine proof:** Verified natively on connected Samsung SM_S948U (Android 17 / API 37) for precise trimming with `-progress pipe:1`, size-targeted compression, JPEG frame extraction, probing, and SIGTERM subprocess cancellation.
-- **Combined app UI & in-place phone verification:** Implemented on branch `feat/combined-video-editor` (`0.2.0` / versionCode `2`), debug APK builds cleanly; live installed-app verification on Shane's phone requires release signing (`signing.properties` + `keystore/release.keystore`) or an explicit install decision so the existing release-signed `com.shosho.videodownloader` is preserved.
+- **Combined app UI & in-place phone verification:** Implemented on branch `feat/combined-video-editor` (`0.2.1` / versionCode `3`), debug APK builds cleanly; live installed-app verification on Shane's phone requires release signing (`signing.properties` + `keystore/release.keystore`) or an explicit install decision so the existing release-signed `com.shosho.videodownloader` is preserved.
 
 **Known gaps / limitations:**
 

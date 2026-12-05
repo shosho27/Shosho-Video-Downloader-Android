@@ -386,7 +386,11 @@ object FfmpegProcessor {
         val side = s.maxSide
         val filter = buildString {
             append("scale=w=$side:h=$side:force_original_aspect_ratio=decrease:force_divisible_by=2")
-            s.fps?.let { append(",fps=").append(String.format(Locale.ROOT, "%.3f", it)) }
+            s.fps?.let {
+                // Use the decoder's rate as well: metadata can be absent or approximate.
+                val cap = String.format(Locale.ROOT, "%.3f", it)
+                append(",fps='if(gt(source_fps,0),min(source_fps,$cap),$cap)'")
+            }
         }
         val cmd = mutableListOf(
             Engine.ffmpegExe(context).absolutePath,

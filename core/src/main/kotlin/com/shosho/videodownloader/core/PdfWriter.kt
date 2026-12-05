@@ -19,9 +19,10 @@ object PdfWriter {
     const val PAGE_OVERHEAD_BYTES = 700L
     const val DOCUMENT_OVERHEAD_BYTES = 1500L
 
-    fun write(frames: List<PdfFrame>, out: File) {
+    fun write(frames: List<PdfFrame>, out: File, checkCancelled: () -> Unit = {}) {
         require(frames.isNotEmpty()) { "No frames to write" }
-        CountingStream(BufferedOutputStream(out.outputStream(), 1 shl 16)).use { w ->
+        checkCancelled()
+        CountingStream(BufferedOutputStream(out.outputStream(), 1 shl 16), checkCancelled).use { w ->
             val offsets = LongArray(3 + frames.size * 3 + 1)
             w.text("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n")
 
@@ -90,12 +91,19 @@ object PdfWriter {
         }
     }
 
-    private class CountingStream(private val inner: OutputStream) : OutputStream() {
+    private class CountingStream(
+        private val inner: OutputStream,
+        private val checkCancelled: () -> Unit,
+    ) : OutputStream() {
         var count = 0L
             private set
 
-        override fun write(b: Int) { inner.write(b); count++ }
-        override fun write(b: ByteArray, off: Int, len: Int) { inner.write(b, off, len); count += len }
+        override fun write(b: Int) { checkCancelled(); inner.write(b); count++ }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            checkCancelled()
+            inner.write(b, off, len)
+            count += len
+        }
         override fun flush() = inner.flush()
         override fun close() = inner.close()
 

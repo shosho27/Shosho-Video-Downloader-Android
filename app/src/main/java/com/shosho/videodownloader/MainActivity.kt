@@ -142,7 +142,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        handleIncomingIntent(intent)
+        // Rotation restores the existing application-scoped queue and trim state.
+        // Replaying ACTION_SEND here would replace it with fresh, untrimmed items.
+        if (savedInstanceState == null) handleIncomingIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -25,6 +25,64 @@ class CoreTest {
         return File(dir, name).also { f -> f.writeBytes(ByteArray(body.size) { body[it].toByte() }) }
     }
 
+    @Test fun fpsCapNeverRaisesKnownSourceRate() {
+        val settings = CompressSettings(9.5, 0.0, null, 720, 30.0, true)
+        assertEquals(15.0, settings.cappedToSourceFps(15.0).fps!!, 0.0001)
+        assertEquals(30.0, settings.cappedToSourceFps(60.0).fps!!, 0.0001)
+        assertEquals(23.976, settings.cappedToSourceFps(23.976).fps!!, 0.0001)
+        assertEquals(30.0, settings.cappedToSourceFps(0.0).fps!!, 0.0001)
+        assertEquals(30.0, settings.cappedToSourceFps(Double.NaN).fps!!, 0.0001)
+        assertNull(settings.copy(fps = null).cappedToSourceFps(15.0).fps)
+    }
+
+    @Test fun cancellationDuringPdfWriteRemovesPartialAndCompletedParts() {
+        val dir = tmp()
+        try {
+            val first = fakeJpeg(dir, "first.jpg", 1280, 720)
+            val second = fakeJpeg(dir, "second.jpg", 1280, 720, padding = 512 * 1024)
+            val outDir = File(dir, "out")
+            var cancelledMidWrite = false
+            try {
+                PackageBuilder.build(
+                    listOf(first, second), 1.0, "clip", outDir, maxPages = 1,
+                    checkCancelled = {
+                        // Wait until part 1 finished and part 2 is actively copying JPEG bytes.
+                        val parts = outDir.listFiles().orEmpty()
+                        if (parts.size == 2 && parts.any { it.length() > 64 * 1024 }) {
+                            cancelledMidWrite = true
+                            throw InterruptedException("test cancellation")
+                        }
+                    },
+                )
+                fail("Expected cancellation during JPEG copying")
+            } catch (_: InterruptedException) {
+                assertTrue(cancelledMidWrite)
+                assertTrue("No completed or partial PDF should remain", outDir.listFiles().orEmpty().isEmpty())
+                assertTrue("Source JPEG must remain unchanged", second.exists())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun alreadyCancelledPdfJobDoesNotCreateOutputFolder() {
+        val dir = tmp()
+        try {
+            val source = fakeJpeg(dir, "frame.jpg", 1280, 720)
+            val outDir = File(dir, "out")
+            try {
+                PackageBuilder.build(listOf(source), 1.0, "clip", outDir,
+                    checkCancelled = { throw InterruptedException("already cancelled") })
+                fail("Expected cancellation before packaging")
+            } catch (_: InterruptedException) {
+                assertFalse(outDir.exists())
+                assertTrue(source.exists())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun readsJpegSize() {
         val f = fakeJpeg(tmp(), "a.jpg", 1280, 720)
         assertEquals(JpegSize(1280, 720), readJpegSize(f))

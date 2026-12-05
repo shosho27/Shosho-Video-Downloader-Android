@@ -16,6 +16,12 @@ data class CompressSettings(
     val fps: Double?,
     val includeAudio: Boolean,
 ) {
+    /** Keep a requested FPS cap from increasing a known source frame rate. */
+    fun cappedToSourceFps(sourceFps: Double): CompressSettings =
+        if (fps != null && sourceFps.isFinite() && sourceFps > 0.0) {
+            copy(fps = min(fps, sourceFps))
+        } else this
+
     fun clipSeconds(videoDurationSec: Double): Double =
         (min(endSec ?: videoDurationSec, videoDurationSec) - startSec).coerceAtLeast(0.0)
 

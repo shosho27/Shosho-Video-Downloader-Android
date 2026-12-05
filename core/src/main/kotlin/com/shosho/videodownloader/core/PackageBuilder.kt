@@ -50,9 +50,12 @@ object PackageBuilder {
         nameSuffix: String = "",
         startOffsetSec: Double = 0.0,
         strictByteLimit: Boolean = true,
+        checkCancelled: () -> Unit = {},
     ): List<File> {
+        checkCancelled()
         outDir.mkdirs()
         val sized = frames.mapIndexedNotNull { i, f ->
+            checkCancelled()
             readJpegSize(f)?.let { Triple(i, f, it) }
         }
         require(sized.isNotEmpty()) { "No readable frames" }
@@ -85,6 +88,7 @@ object PackageBuilder {
         val written = mutableListOf<File>()
         try {
             groups.forEachIndexed { n, range ->
+                checkCancelled()
                 val pages = range.map { idx ->
                     val (frameNo, file, size) = sized[idx]
                     val sourceTimeSec = startOffsetSec + frameNo * intervalSec
@@ -97,8 +101,9 @@ object PackageBuilder {
                 }
                 val name = if (groups.size == 1) "$base.pdf" else "${base}_part${n + 1}of${groups.size}.pdf"
                 val outFile = File(outDir, name)
-                PdfWriter.write(pages, outFile)
+                // Track the current part before writing so cancellation also removes it.
                 written += outFile
+                PdfWriter.write(pages, outFile, checkCancelled)
                 if (strictByteLimit && outFile.length() > maxBytes) {
                     val actualMb = outFile.length() / 1_048_576.0
                     val limitMb = maxBytes / 1_048_576.0
