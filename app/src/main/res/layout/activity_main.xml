@@ -294,6 +294,7 @@
                         android:layout_height="48dp"
                         android:layout_marginStart="10dp"
                         android:buttonTint="@color/checkbox_tint"
+                        app:buttonIconTint="@color/shosho_text"
                         android:text="@string/timestamps"
                         android:textColor="@color/shosho_text" />
                 </LinearLayout>
