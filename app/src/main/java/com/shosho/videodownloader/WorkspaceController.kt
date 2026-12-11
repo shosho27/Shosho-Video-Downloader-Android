@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import com.shosho.videodownloader.core.AutoPlan
+import com.shosho.videodownloader.core.CaptionLine
+import com.shosho.videodownloader.core.Captions
 import com.shosho.videodownloader.core.CompressSettings
 import com.shosho.videodownloader.core.PackageBuilder
 import com.shosho.videodownloader.core.PdfLimitExceededException
@@ -59,6 +61,18 @@ data class WorkspaceUiState(
     val lastDownloadUri: Uri? = null,
     val lastDownloadSizeBytes: Long = 0L,
     val updatingYtDlp: Boolean = false,
+
+    val transcriptRunning: Boolean = false,
+    val transcriptStatus: String = "",
+    val transcriptTitle: String? = null,
+    val transcriptMeta: String = "",
+    val transcriptLines: List<CaptionLine> = emptyList(),
+    val transcriptTimestamps: Boolean = false,
+
+    val appUpdate: AppUpdater.Update? = null,
+    val appUpdating: Boolean = false,
+    /** A verified update APK waiting for the Activity to open the installer. */
+    val pendingInstallApk: java.io.File? = null,
     // Video workspace state
     val queue: List<VideoQueueItem> = emptyList(),
     val activeIndex: Int = 0,
@@ -87,7 +101,8 @@ data class WorkspaceUiState(
     val logExpanded: Boolean = false,
 ) {
     val activeVideo: VideoQueueItem? get() = queue.getOrNull(activeIndex)
-    val isAnyJobRunning: Boolean get() = downloadRunning || exportRunning || updatingYtDlp
+    val isAnyJobRunning: Boolean get() = downloadRunning || exportRunning || updatingYtDlp || transcriptRunning || appUpdating
+    val transcriptText: String get() = Captions.format(transcriptLines, transcriptTimestamps)
 }
 
 /**
@@ -396,9 +411,114 @@ object WorkspaceController {
         }
     }
 
+    fun startTranscript(context: Context, rawUrl: String) {
+        if (_state.value.isAnyJobRunning) return
+        val url = try {
+            SiteRules.validateUrl(rawUrl)
+        } catch (e: SiteRules.InvalidUrlException) {
+            _state.update { it.copy(transcriptStatus = e.message ?: "Invalid URL.") }
+            return
+        }
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        activeOpId = opId
+        activeCancelHandle = handle
+        _state.update {
+            it.copy(
+                transcriptRunning = true,
+                transcriptStatus = "Getting transcript…",
+                transcriptTitle = null,
+                transcriptMeta = "",
+                transcriptLines = emptyList(),
+            )
+        }
+        appendLog("Transcript requested: ${sanitizeLogText(url)}")
+        jobExecutor.execute {
+            try {
+                val r = TranscriptEngine.fetch(appContext, url, handle) { appendLog(it) }
+                if (activeOpId != opId) return@execute
+                val kind = when (r.auto) { true -> " (auto-generated)"; false -> ""; null -> "" }
+                val chars = Captions.format(r.lines, false).length
+                val meta = String.format(Locale.ROOT, "%s%s · %,d characters · via %s", r.language, kind, chars, r.method)
+                _state.update {
+                    it.copy(
+                        transcriptRunning = false,
+                        transcriptStatus = "Transcript ready.",
+                        transcriptTitle = r.title,
+                        transcriptMeta = meta,
+                        transcriptLines = r.lines,
+                    )
+                }
+            } catch (e: Exception) {
+                if (activeOpId != opId) return@execute
+                val msg = when {
+                    handle.isCancelled || e is CancelledException -> "Cancelled."
+                    e is TranscriptEngine.NoTranscriptException -> e.message ?: "No transcript."
+                    else -> "Couldn't get a transcript: ${friendlyError(e)}"
+                }
+                _state.update { it.copy(transcriptRunning = false, transcriptStatus = msg) }
+                appendLog("Transcript: $msg")
+            } finally {
+                if (activeOpId == opId) activeCancelHandle = null
+            }
+        }
+    }
+
+    fun setTranscriptTimestamps(on: Boolean) {
+        _state.update { it.copy(transcriptTimestamps = on) }
+    }
+
+    /** Looks for a newer app release. Quiet mode only logs; it never touches the status line. */
+    fun checkAppUpdate(context: Context, quiet: Boolean, onDone: (() -> Unit)? = null) {
+        if (!quiet) _state.update { it.copy(downloadStatus = "Checking for app updates…") }
+        Thread({
+            try {
+                val update = AppUpdater.check(BuildConfig.VERSION_CODE.toLong())
+                _state.update { it.copy(appUpdate = update) }
+                if (update != null) {
+                    appendLog("App update available: v${update.versionName} (${update.versionCode})")
+                    if (!quiet) _state.update { it.copy(downloadStatus = "App v${update.versionName} is available. Tap Update app at the top.") }
+                } else if (!quiet) {
+                    appendLog("App is up to date (${_state.value.appVersionLabel}).")
+                }
+            } catch (e: Exception) {
+                appendLog("App update check failed: ${friendlyError(e)}")
+            }
+            onDone?.invoke()
+        }, "shosho-update-check").apply { isDaemon = true }.start()
+    }
+
+    fun startAppUpdate(context: Context) {
+        val update = _state.value.appUpdate ?: return
+        if (_state.value.isAnyJobRunning) return
+        val appContext = context.applicationContext
+        _state.update { it.copy(appUpdating = true, downloadStatus = "Downloading app v${update.versionName}…") }
+        appendLog("Downloading app update v${update.versionName}…")
+        jobExecutor.execute {
+            try {
+                val apk = AppUpdater.download(appContext, update) { pct ->
+                    _state.update { it.copy(downloadStatus = "Downloading app v${update.versionName}… $pct%") }
+                }
+                appendLog("App update downloaded and verified.")
+                _state.update { it.copy(appUpdating = false, downloadStatus = "Opening the installer…", pendingInstallApk = apk) }
+            } catch (e: Exception) {
+                val msg = "App update failed: ${friendlyError(e)}"
+                _state.update { it.copy(appUpdating = false, downloadStatus = msg) }
+                appendLog(msg)
+            }
+        }
+    }
+
+    fun consumePendingInstall() {
+        _state.update { it.copy(pendingInstallApk = null) }
+    }
+
     fun startUpdateYtDlp(context: Context) {
         if (_state.value.isAnyJobRunning) return
         val appContext = context.applicationContext
+        // The same button also looks for a newer app build.
+        checkAppUpdate(appContext, quiet = true)
         _state.update { it.copy(updatingYtDlp = true, downloadStatus = "Checking for yt-dlp updates…") }
         appendLog("Checking for yt-dlp updates…")
         jobExecutor.execute {
@@ -411,7 +531,8 @@ object WorkspaceController {
             } else {
                 "Update failed: ${result.error}"
             }
-            _state.update { it.copy(updatingYtDlp = false, downloadStatus = finalMsg) }
+            val appNote = _state.value.appUpdate?.let { " App v${it.versionName} is also available: tap Update app at the top." }.orEmpty()
+            _state.update { it.copy(updatingYtDlp = false, downloadStatus = finalMsg + appNote) }
             appendLog(finalMsg)
         }
     }
@@ -743,6 +864,7 @@ object WorkspaceController {
         handle.cancel()
         _state.update { s ->
             s.copy(
+                transcriptStatus = if (s.transcriptRunning) "Cancelling…" else s.transcriptStatus,
                 downloadStatus = if (s.downloadRunning) "Cancelling…" else s.downloadStatus,
                 exportStatus = if (s.exportRunning) "Cancelling…" else s.exportStatus,
             )

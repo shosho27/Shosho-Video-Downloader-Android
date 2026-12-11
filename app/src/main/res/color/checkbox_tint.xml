@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Visible on the dark background whether checked or not -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/shosho_accent" android:state_checked="true" />
+    <item android:color="@color/shosho_text_secondary" />
+</selector>

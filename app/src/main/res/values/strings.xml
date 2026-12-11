@@ -30,4 +30,9 @@
     <string name="session_log_expanded">▾ Session log</string>
     <string name="log_expand">Expand session log</string>
     <string name="log_collapse">Collapse session log</string>
+    <string name="update_app">Update app</string>
+    <string name="transcript_heading">Transcript</string>
+    <string name="get_transcript">Get transcript</string>
+    <string name="timestamps">Timestamps</string>
+    <string name="copy_transcript">Copy transcript</string>
 </resources>

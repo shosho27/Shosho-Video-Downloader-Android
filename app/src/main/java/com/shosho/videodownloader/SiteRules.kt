@@ -24,6 +24,11 @@ object SiteRules {
         return h == "linkedin.com" || h.endsWith(".linkedin.com")
     }
 
+    fun isYouTube(url: String): Boolean {
+        val h = host(url) ?: return false
+        return h == "youtu.be" || h == "youtube.com" || h.endsWith(".youtube.com")
+    }
+
     /** Throws InvalidUrlException on an unsupported link; otherwise returns a normalized URL. */
     fun validateUrl(raw: String): String {
         val value = raw.trim()

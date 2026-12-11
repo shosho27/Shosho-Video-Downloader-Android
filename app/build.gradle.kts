@@ -21,8 +21,8 @@ android {
         applicationId = "com.shosho.videodownloader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 7
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -88,4 +88,6 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (Android's copy is stubbed there).
+    testImplementation("org.json:json:20240303")
 }

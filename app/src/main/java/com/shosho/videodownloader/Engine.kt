@@ -20,6 +20,7 @@ object Engine {
     private const val TAG = "Engine"
     private const val FILE_MARKER = "SHOSHO_FILE:"
     private const val PROGRESS_MARKER = "SHOSHO_PROGRESS:"
+    private const val TITLE_MARKER = "SHOSHO_TITLE:"
 
     data class Progress(val percent: Int?, val statusLine: String)
 
@@ -114,12 +115,7 @@ object Engine {
         customName: String?,
     ): List<String> {
         val selector = SiteRules.formatSelectorForUrl(url, heightCap)
-        val ytDlpInvocation = if (updatedYtDlp(context).exists()) {
-            listOf(pythonExe(context).absolutePath, updatedYtDlp(context).absolutePath)
-        } else {
-            listOf(pythonExe(context).absolutePath, "-m", "yt_dlp")
-        }
-        return ytDlpInvocation + listOf(
+        return ytDlpInvocation(context) + listOf(
             "--ignore-config", "--no-playlist", "--no-simulate", "--newline",
             "--progress", "--no-colors", "--no-overwrites", "--socket-timeout", "20",
             "--retries", "3", "--windows-filenames",
@@ -133,6 +129,68 @@ object Engine {
             "--js-runtimes", "quickjs:${qjsExe(context).absolutePath}",
             "--", url,
         )
+    }
+
+    /** Python + yt-dlp, preferring a copy installed by Update Downloader over the bundled one. */
+    private fun ytDlpInvocation(context: Context): List<String> =
+        if (updatedYtDlp(context).exists()) {
+            listOf(pythonExe(context).absolutePath, updatedYtDlp(context).absolutePath)
+        } else {
+            listOf(pythonExe(context).absolutePath, "-m", "yt_dlp")
+        }
+
+    class SubtitleResult(val title: String?, val files: List<File>, val exitCode: Int, val log: String)
+
+    /**
+     * Writes a video's subtitle files into [workDir] without downloading the
+     * video. [langs] is a yt-dlp --sub-langs value. Ask YouTube for exact codes
+     * only: a pattern such as "en.*" also matches its machine-translated tracks,
+     * which it rate-limits (HTTP 429) after a few.
+     */
+    fun fetchSubtitles(
+        context: Context,
+        url: String,
+        langs: String,
+        workDir: File,
+        cancelHandle: CancellationHandle,
+        onLog: (String) -> Unit,
+    ): SubtitleResult {
+        ensureReady(context)
+        workDir.mkdirs()
+        val command = ytDlpInvocation(context) + listOf(
+            "--ignore-config", "--no-playlist", "--no-simulate", "--no-colors", "--no-progress",
+            "--socket-timeout", "20", "--retries", "3",
+            "--skip-download", "--write-subs", "--write-auto-subs",
+            "--sub-langs", langs, "--sub-format", "json3/vtt/srt/best",
+            "-P", workDir.absolutePath, "-o", "%(id)s",
+            "--print", "$TITLE_MARKER%(title,description,uploader)j",
+            "--js-runtimes", "quickjs:${qjsExe(context).absolutePath}",
+            "--", url,
+        )
+        val log = StringBuilder()
+        var title: String? = null
+        val process = ProcessBuilder(command)
+            .redirectErrorStream(true)
+            .apply { environment().putAll(env(context)) }
+            .start()
+        cancelHandle.attach(process)
+        val exit = try {
+            process.inputStream.bufferedReader().forEachLine { line ->
+                log.appendLine(line)
+                if (line.startsWith(TITLE_MARKER)) {
+                    val raw = line.removePrefix(TITLE_MARKER).trim()
+                    title = runCatching { org.json.JSONArray("[$raw]").getString(0) }.getOrElse { raw.trim('"') }
+                } else if (line.isNotBlank()) {
+                    onLog(line)
+                }
+            }
+            process.waitFor()
+        } finally {
+            cancelHandle.detach(process)
+        }
+        if (cancelHandle.isCancelled) throw CancelledException()
+        val files = workDir.listFiles()?.filter { it.isFile }.orEmpty()
+        return SubtitleResult(title?.takeIf { it.isNotBlank() && it != "NA" }, files, exit, log.toString())
     }
 
     /** A custom name replaces all source-title/ID fields; only the real extension is appended. */

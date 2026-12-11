@@ -62,6 +62,9 @@ class MainActivity : AppCompatActivity() {
     private var isProgrammaticEdit = false
     private var lastSeekDispatchMs = 0L
     private var pendingLegacyAction: (() -> Unit)? = null
+    /** Update APK waiting while the user allows "Install unknown apps" in Settings. */
+    private var apkAwaitingPermission: java.io.File? = null
+    private var renderedTranscript: Pair<List<com.shosho.videodownloader.core.CaptionLine>, Boolean>? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val playbackTicker = object : Runnable {
@@ -144,7 +147,20 @@ class MainActivity : AppCompatActivity() {
 
         // Rotation restores the existing application-scoped queue and trim state.
         // Replaying ACTION_SEND here would replace it with fresh, untrimmed items.
-        if (savedInstanceState == null) handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+            WorkspaceController.checkAppUpdate(this, quiet = true)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the "Install unknown apps" screen: carry on with the install.
+        val apk = apkAwaitingPermission
+        if (apk != null && AppUpdater.canInstall(this)) {
+            apkAwaitingPermission = null
+            startActivity(AppUpdater.installIntent(this, apk))
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -249,6 +265,62 @@ class MainActivity : AppCompatActivity() {
         }
         binding.updateButton.setOnClickListener {
             WorkspaceController.startUpdateYtDlp(this)
+        }
+        binding.appUpdateButton.setOnClickListener { WorkspaceController.startAppUpdate(this) }
+
+        binding.transcriptButton.setOnClickListener {
+            WorkspaceController.startTranscript(this, binding.urlInput.text?.toString().orEmpty())
+        }
+        binding.timestampsCheck.setOnCheckedChangeListener { _, checked ->
+            WorkspaceController.setTranscriptTimestamps(checked)
+        }
+        binding.copyTranscriptButton.setOnClickListener {
+            val text = WorkspaceController.state.value.transcriptText
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Transcript", text))
+            Toast.makeText(this, "Transcript copied. Paste it anywhere.", Toast.LENGTH_SHORT).show()
+        }
+        binding.shareTranscriptButton.setOnClickListener {
+            val s = WorkspaceController.state.value
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, s.transcriptText)
+                .putExtra(Intent.EXTRA_SUBJECT, s.transcriptTitle ?: "Transcript")
+            startActivity(Intent.createChooser(send, "Share transcript"))
+        }
+    }
+
+    private fun renderTranscriptAndUpdate(state: WorkspaceUiState) {
+        binding.transcriptButton.isEnabled = !state.isAnyJobRunning
+        if (binding.timestampsCheck.isChecked != state.transcriptTimestamps) {
+            binding.timestampsCheck.isChecked = state.transcriptTimestamps
+        }
+        binding.transcriptStatusText.visibility = if (state.transcriptStatus.isEmpty()) View.GONE else View.VISIBLE
+        binding.transcriptStatusText.text = state.transcriptStatus
+        val hasTranscript = state.transcriptLines.isNotEmpty()
+        binding.transcriptResultGroup.visibility = if (hasTranscript) View.VISIBLE else View.GONE
+        val key = state.transcriptLines to state.transcriptTimestamps
+        if (renderedTranscript?.first !== key.first || renderedTranscript?.second != key.second) {
+            renderedTranscript = key
+            binding.transcriptText.text = state.transcriptText
+        }
+        binding.transcriptTitleText.text = state.transcriptTitle.orEmpty()
+        binding.transcriptMetaText.text = state.transcriptMeta
+
+        val update = state.appUpdate
+        binding.appUpdateButton.visibility = if (update != null) View.VISIBLE else View.GONE
+        binding.appUpdateButton.isEnabled = !state.isAnyJobRunning
+        if (update != null) binding.appUpdateButton.text = getString(R.string.update_app) + " to v" + update.versionName
+
+        val apk = state.pendingInstallApk
+        if (apk != null) {
+            WorkspaceController.consumePendingInstall()
+            if (AppUpdater.canInstall(this)) {
+                startActivity(AppUpdater.installIntent(this, apk))
+            } else {
+                apkAwaitingPermission = apk
+                Toast.makeText(this, "Allow this app to install updates, then come back.", Toast.LENGTH_LONG).show()
+                startActivity(AppUpdater.installPermissionIntent(this))
+            }
         }
     }
 
@@ -395,7 +467,8 @@ class MainActivity : AppCompatActivity() {
         binding.downloadProgressBar.progress = state.downloadProgress
         binding.downloadStatusText.text = state.downloadStatus
         binding.downloadButton.isEnabled = !state.isAnyJobRunning
-        binding.downloadCancelButton.isEnabled = state.downloadRunning
+        binding.downloadCancelButton.isEnabled = state.downloadRunning || state.transcriptRunning
+        renderTranscriptAndUpdate(state)
         binding.updateButton.isEnabled = !state.isAnyJobRunning
         val hasDownload = state.lastDownloadUri != null
         binding.downloadShareButton.isEnabled = hasDownload && !state.downloadRunning

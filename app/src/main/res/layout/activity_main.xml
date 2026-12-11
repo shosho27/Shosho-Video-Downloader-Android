@@ -43,6 +43,16 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
+        <!-- Shown only when a newer app release is published -->
+        <Button
+            android:id="@+id/appUpdateButton"
+            style="@style/CompactButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/update_app"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -250,6 +260,111 @@
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:text="@string/update_downloader" />
+                </LinearLayout>
+
+                <!-- ===== Transcript: captions without downloading the video ===== -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="@string/transcript_heading"
+                    android:textColor="@color/shosho_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/transcriptButton"
+                        style="@style/CompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:text="@string/get_transcript" />
+
+                    <CheckBox
+                        android:id="@+id/timestampsCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="10dp"
+                        android:buttonTint="@color/checkbox_tint"
+                        android:text="@string/timestamps"
+                        android:textColor="@color/shosho_text" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/transcriptStatusText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/shosho_text_secondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/transcriptResultGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/copyTranscriptButton"
+                            style="@style/CompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="2"
+                            android:text="@string/copy_transcript" />
+
+                        <Button
+                            android:id="@+id/shareTranscriptButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/share" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/transcriptTitleText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/shosho_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/transcriptMetaText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/shosho_text_secondary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/transcriptText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@color/shosho_surface"
+                        android:padding="10dp"
+                        android:textColor="@color/shosho_text"
+                        android:textIsSelectable="true"
+                        android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
 
