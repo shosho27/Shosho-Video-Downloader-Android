@@ -19,9 +19,16 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="reset_trim">Reset</string>
+    <string name="nudge_minus_1s">-1s</string>
+    <string name="nudge_minus_tenth">-0.1s</string>
+    <string name="nudge_plus_tenth">+0.1s</string>
+    <string name="nudge_plus_1s">+1s</string>
     <string name="mode_save_clip">Save\nclip</string>
     <string name="mode_compress">Compress\nMP4</string>
     <string name="mode_frames_pdf">Frames\nPDF</string>
+    <string name="clip_name_hint">Custom clip name (optional)</string>
+    <string name="save_clip_also_compress">Also create compressed MP4</string>
+    <string name="compress_saved_clip">Compress this clip</string>
     <string name="save_clip_note">Exports the selected range as a separate high-quality MP4 with original resolution and audio preserved. Your original video is never modified.</string>
     <string name="copy_log">Copy log</string>
     <string name="session_log">Session log</string>

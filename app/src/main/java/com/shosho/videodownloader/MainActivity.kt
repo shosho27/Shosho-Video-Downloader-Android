@@ -304,12 +304,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.startMinus1sButton.setOnClickListener { nudgeTrim(editingStart = true, deltaMs = -1_000L) }
+        binding.startMinusTenthsButton.setOnClickListener { nudgeTrim(editingStart = true, deltaMs = -100L) }
         binding.startTimeButton.setOnClickListener { showTimeEditDialog(editingStart = true) }
+        binding.startPlusTenthsButton.setOnClickListener { nudgeTrim(editingStart = true, deltaMs = 100L) }
+        binding.startPlus1sButton.setOnClickListener { nudgeTrim(editingStart = true, deltaMs = 1_000L) }
+
+        binding.endMinus1sButton.setOnClickListener { nudgeTrim(editingStart = false, deltaMs = -1_000L) }
+        binding.endMinusTenthsButton.setOnClickListener { nudgeTrim(editingStart = false, deltaMs = -100L) }
         binding.endTimeButton.setOnClickListener { showTimeEditDialog(editingStart = false) }
+        binding.endPlusTenthsButton.setOnClickListener { nudgeTrim(editingStart = false, deltaMs = 100L) }
+        binding.endPlus1sButton.setOnClickListener { nudgeTrim(editingStart = false, deltaMs = 1_000L) }
 
         binding.modeSaveClipButton.setOnClickListener { WorkspaceController.selectOutputMode(OutputMode.SAVE_CLIP) }
         binding.modeCompressButton.setOnClickListener { WorkspaceController.selectOutputMode(OutputMode.COMPRESS_MP4) }
         binding.modePdfButton.setOnClickListener { WorkspaceController.selectOutputMode(OutputMode.FRAMES_PDF) }
+
+        binding.workspaceCustomNameInput.doAfterTextChanged {
+            if (!isProgrammaticEdit) WorkspaceController.updateCustomOutputName(it?.toString().orEmpty())
+        }
+        binding.saveClipCompressCheckbox.setOnCheckedChangeListener { _, isChecked ->
+            if (!isProgrammaticEdit) WorkspaceController.setSaveClipAlsoCompress(isChecked)
+        }
 
         // Compress settings listeners
         binding.compressTargetMbInput.doAfterTextChanged {
@@ -362,6 +378,14 @@ class MainActivity : AppCompatActivity() {
         }
         binding.resultsBackButton.setOnClickListener {
             WorkspaceController.clearPublishedResults()
+        }
+        binding.resultsCompressButton.setOnClickListener {
+            WorkspaceController.goToCompressAfterSave()
+            val restoredStart = WorkspaceController.state.value.activeVideo?.effectiveTrimRange?.startMs
+            if (restoredStart != null) {
+                seekPreview(restoredStart, immediate = true)
+            }
+            binding.mainScroll.post { scrollToView(binding.modeCompressButton) }
         }
     }
 
@@ -485,9 +509,22 @@ class MainActivity : AppCompatActivity() {
         binding.startTimeButton.text = "Start\n${formatTimeMs(trim.startMs)}"
         binding.endTimeButton.text = "End\n${formatTimeMs(trim.endMs)}"
         binding.selectedDurationText.text = "Selected duration  ${formatTimeMs(trim.durationMs)}"
-        binding.startTimeButton.isEnabled = durMs > 0L && !state.exportRunning
-        binding.endTimeButton.isEnabled = durMs > 0L && !state.exportRunning
-        binding.resetTrimButton.isEnabled = durMs > 0L && active.isTrimCustomized && !state.exportRunning
+        val canEditTrim = durMs > 0L && !state.exportRunning
+        val minSpan = minOf(TrimRange.MIN_DURATION_MS, durMs)
+        val canMoveStartEarlier = canEditTrim && trim.startMs > 0L
+        val canShrinkSelection = canEditTrim && trim.durationMs > minSpan
+        val canMoveEndLater = canEditTrim && trim.endMs < durMs
+        binding.startTimeButton.isEnabled = canEditTrim
+        binding.endTimeButton.isEnabled = canEditTrim
+        binding.startMinus1sButton.isEnabled = canMoveStartEarlier
+        binding.startMinusTenthsButton.isEnabled = canMoveStartEarlier
+        binding.startPlusTenthsButton.isEnabled = canShrinkSelection
+        binding.startPlus1sButton.isEnabled = canShrinkSelection
+        binding.endMinus1sButton.isEnabled = canShrinkSelection
+        binding.endMinusTenthsButton.isEnabled = canShrinkSelection
+        binding.endPlusTenthsButton.isEnabled = canMoveEndLater
+        binding.endPlus1sButton.isEnabled = canMoveEndLater
+        binding.resetTrimButton.isEnabled = canEditTrim && active.isTrimCustomized
         binding.playPauseButton.isEnabled = durMs > 0L
         updatePlayheadLabel(curPlayhead, durMs)
 
@@ -496,14 +533,20 @@ class MainActivity : AppCompatActivity() {
         styleToggleButton(binding.modeCompressButton, state.outputMode == OutputMode.COMPRESS_MP4)
         styleToggleButton(binding.modePdfButton, state.outputMode == OutputMode.FRAMES_PDF)
 
+        val showCompressOptions = state.outputMode == OutputMode.COMPRESS_MP4 ||
+            (state.outputMode == OutputMode.SAVE_CLIP && state.saveClipAlsoCompress)
         binding.saveClipOptionsGroup.visibility = if (state.outputMode == OutputMode.SAVE_CLIP) View.VISIBLE else View.GONE
-        binding.compressOptionsGroup.visibility = if (state.outputMode == OutputMode.COMPRESS_MP4) View.VISIBLE else View.GONE
+        binding.compressOptionsGroup.visibility = if (showCompressOptions) View.VISIBLE else View.GONE
         binding.pdfOptionsGroup.visibility = if (state.outputMode == OutputMode.FRAMES_PDF) View.VISIBLE else View.GONE
         binding.compressManualGroup.visibility = if (state.compressAuto) View.GONE else View.VISIBLE
 
         // Sync inputs without moving user cursor
         isProgrammaticEdit = true
         try {
+            syncEditText(binding.workspaceCustomNameInput, state.customOutputName)
+            if (binding.saveClipCompressCheckbox.isChecked != state.saveClipAlsoCompress) {
+                binding.saveClipCompressCheckbox.isChecked = state.saveClipAlsoCompress
+            }
             syncEditText(binding.compressTargetMbInput, state.compressTargetMbText)
             syncEditText(binding.compressMaxSideInput, state.compressMaxSideText)
             syncEditText(binding.compressFpsInput, state.compressFpsText)
@@ -533,7 +576,12 @@ class MainActivity : AppCompatActivity() {
         // Primary export button label & state
         val count = state.queue.size
         binding.exportActionButton.text = when (state.outputMode) {
-            OutputMode.SAVE_CLIP -> if (count > 1) "Save $count clips" else "Save new clip"
+            OutputMode.SAVE_CLIP -> when {
+                state.saveClipAlsoCompress && count > 1 -> "Save & compress $count clips"
+                state.saveClipAlsoCompress -> "Save & compress clip"
+                count > 1 -> "Save $count clips"
+                else -> "Save new clip"
+            }
             OutputMode.COMPRESS_MP4 -> if (count > 1) "Compress $count MP4s" else "Compress MP4"
             OutputMode.FRAMES_PDF -> if (count > 1) "Create $count Frame PDFs" else "Create Frames PDF"
         }
@@ -579,6 +627,14 @@ class MainActivity : AppCompatActivity() {
             }.trimEnd()
             binding.resultsShareButton.isEnabled = state.publishedOutputs.isNotEmpty()
             binding.resultsFolderButton.isEnabled = state.publishedOutputs.isNotEmpty()
+            val showCompressShortcut = state.lastExportMode == OutputMode.SAVE_CLIP && state.savedClipTargets.isNotEmpty()
+            binding.resultsCompressButton.visibility = if (showCompressShortcut) View.VISIBLE else View.GONE
+            binding.resultsCompressButton.text = if (state.savedClipTargets.size > 1) {
+                "Compress ${state.savedClipTargets.size} saved clips"
+            } else {
+                getString(R.string.compress_saved_clip)
+            }
+            binding.resultsCompressButton.isEnabled = !state.isAnyJobRunning
         }
     }
 
@@ -588,13 +644,33 @@ class MainActivity : AppCompatActivity() {
         val trim = active.effectiveTrimRange
         return when (state.outputMode) {
             OutputMode.SAVE_CLIP -> {
-                if (count > 1) {
+                val baseHint = if (count > 1) {
                     val customCount = state.queue.count { it.isTrimCustomized }
                     "Batch of $count videos ($customCount trimmed, ${count - customCount} full-length). Each saves as a separate MP4."
                 } else if (info != null) {
                     "Selected ${formatTimeMs(trim.durationMs)} (${formatTimeMs(trim.startMs)} → ${formatTimeMs(trim.endMs)})."
                 } else {
                     "Reading video details…"
+                }
+                if (!state.saveClipAlsoCompress) {
+                    baseHint
+                } else {
+                    val c = WorkspaceController.currentCompressTemplate(trim)
+                    val compressHint = if (count > 1) {
+                        String.format(Locale.ROOT, "Also compresses each to fit %.1f MB.", c.targetMb)
+                    } else if (info != null) {
+                        if (state.compressAuto) {
+                            val plan = AutoPlan.choose(info, c, FfmpegProcessor.QUALITY_BPP_THRESHOLD)
+                            "Also saves compressed MP4: Auto ${plan.describe()}." +
+                                if (plan.meetsQualityTarget) "" else "\nTight budget — trim more or raise MB target."
+                        } else {
+                            c.qualityWarning(info.durationSec)
+                                ?: String.format(Locale.ROOT, "Also saves compressed MP4 (~%.1f Mbps).", c.videoBitrate(info.durationSec) / 1e6)
+                        }
+                    } else {
+                        "Also creates compressed MP4."
+                    }
+                    "$baseHint\n$compressHint"
                 }
             }
 
@@ -699,6 +775,34 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePlayheadLabel(posMs: Long, durMs: Long) {
         binding.playheadTimeText.text = "${formatTimeMs(posMs)} / ${formatTimeMs(durMs)}"
+    }
+
+    private fun scrollToView(target: View) {
+        val scrollChild = binding.mainScroll.getChildAt(0) ?: return
+        var y = 0
+        var current: View? = target
+        while (current != null && current !== scrollChild) {
+            y += current.top
+            current = current.parent as? View
+        }
+        binding.mainScroll.smoothScrollTo(0, (y - 24).coerceAtLeast(0))
+    }
+
+    private fun nudgeTrim(editingStart: Boolean, deltaMs: Long) {
+        val active = WorkspaceController.state.value.activeVideo ?: return
+        val durMs = active.info?.durationMs?.takeIf { it > 0L } ?: return
+        val current = active.effectiveTrimRange
+        val updated = if (editingStart) {
+            current.nudgeStart(deltaMs, durMs)
+        } else {
+            current.nudgeEnd(deltaMs, durMs)
+        }
+        val previewPos = if (editingStart) updated.startMs else updated.endMs
+        player?.takeIf { it.isPlaying }?.pause()
+        seekPreview(previewPos, immediate = true)
+        WorkspaceController.updateActiveTrim(updated, customized = true)
+        binding.trimTimelineView.setPlayheadMs(previewPos)
+        updatePlayheadLabel(previewPos, durMs)
     }
 
     private fun showTimeEditDialog(editingStart: Boolean) {

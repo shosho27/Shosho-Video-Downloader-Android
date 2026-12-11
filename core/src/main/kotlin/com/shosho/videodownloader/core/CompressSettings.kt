@@ -35,14 +35,25 @@ data class CompressSettings(
         return max(MIN_VIDEO_BPS, bps).toLong()
     }
 
-    fun problem(videoDurationSec: Double? = null): String? = when {
+    fun problem(
+        videoDurationSec: Double? = null,
+        trimRange: TrimRange? = null,
+        videoDurationMs: Long? = null,
+    ): String? = when {
         !targetMb.isFinite() || targetMb < 0.5 || targetMb > 500 -> "Target size must be between 0.5 and 500 MB"
         !startSec.isFinite() || startSec < 0 -> "Start must be 0 or more seconds"
         endSec != null && (!endSec.isFinite() || endSec <= startSec) -> "End must be after the start"
         maxSide < 240 || maxSide > 4096 -> "Longest side must be between 240 and 4096 px"
         fps != null && (!fps.isFinite() || fps < 1 || fps > 60) -> "Frame rate must be between 1 and 60, or blank to keep it"
-        videoDurationSec != null && startSec >= videoDurationSec -> "Start is past the end of the video"
-        videoDurationSec != null && clipSeconds(videoDurationSec) < 0.5 -> "The clip would be shorter than half a second"
+        trimRange != null && videoDurationMs != null && trimRange.startMs >= videoDurationMs ->
+            "Start is past the end of the video"
+        trimRange != null && videoDurationMs != null &&
+            (min(trimRange.endMs, videoDurationMs) - trimRange.startMs) < MIN_CLIP_MS ->
+            "The clip would be shorter than half a second"
+        trimRange == null && videoDurationSec != null && startSec >= videoDurationSec ->
+            "Start is past the end of the video"
+        trimRange == null && videoDurationSec != null && clipSeconds(videoDurationSec) + DURATION_EPSILON_SEC < MIN_CLIP_SEC ->
+            "The clip would be shorter than half a second"
         else -> null
     }
 
@@ -58,5 +69,8 @@ data class CompressSettings(
         const val AUDIO_BPS = 64_000L
         const val MIN_VIDEO_BPS = 100_000.0
         const val SIZE_HEADROOM = 0.92
+        const val MIN_CLIP_MS = TrimRange.MIN_DURATION_MS
+        const val MIN_CLIP_SEC = MIN_CLIP_MS / 1000.0
+        const val DURATION_EPSILON_SEC = 1e-6
     }
 }
