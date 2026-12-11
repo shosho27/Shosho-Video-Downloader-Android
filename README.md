@@ -39,7 +39,18 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
 - **Trim / Compress:** sends the just-downloaded video directly into the visual trimmer workspace.
 - **Share / Folder:** share the saved file through Android's share sheet or jump straight to Downloads.
 - **Update Downloader:** pulls the latest yt-dlp release (checksum-verified)
-  without needing a new APK.
+  without needing a new APK, and also checks for a newer app release.
+- **Transcript:** paste or share a link and tap **Get transcript** to get the
+  video's captions as text, without downloading the video. YouTube uses a
+  direct request first (near-instant) and falls back to the bundled yt-dlp;
+  the other sites use yt-dlp. Human-written English captions are preferred
+  over auto-generated ones. **Timestamps** switches between one paragraph and
+  `[m:ss]` lines instantly; **Copy transcript** sits above the text; **Share**
+  sends it to another app. Videos without captions have no transcript.
+- **Update app:** appears at the top when a newer release is published here.
+  It downloads the APK, verifies its SHA-256 and opens Android's installer
+  (the first time, Android asks you to allow this app to install updates).
+  The app checks quietly each time it opens.
 
 ### Trim & Prepare workspace
 - **Open videos / + Add:** pick one or multiple local videos using Android's document picker (preserving original filenames), or share single/multiple videos into the app.
@@ -50,6 +61,19 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
 - **Review fixes (0.2.1):** rotation no longer replays incoming video shares over existing trims/results; PDF packaging checks cancellation while writing frames and cleans up partial parts; background service timeouts cancel active work and stop the service. These lifecycle changes still need live installed-app verification.
 - **Batch queue:** each queued video keeps its own trim range (untouched videos default to full duration); exports run serially with separate overall/item progress, per-item failure reporting, and clean cancellation.
 - **Diagnostics on both tabs:** running app version is displayed in the header. Tap **▸ Session log** to expand it and **▾ Session log** to collapse it; it starts closed and keeps its state across tab changes/rotation. **Copy log** stays visible and copies the full sanitized log even when collapsed.
+
+## Releasing an update (0.4.0+)
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Run `./release.sh "What changed"`. It runs the unit tests, builds the
+   signed APK and publishes GitHub release `v<versionName>` on this repo with
+   the APK and a `version.json` (`versionCode`, `versionName`, `apk`,
+   `sha256`). The commit must be pushed first.
+
+The in-app updater only considers releases that carry `version.json` and
+compares `versionCode`, never the tag: older tags don't match their builds
+(release `v0.3.0` contains versionCode 1). Releases must be signed with the
+release key (see Rebuilding from source) or Android refuses the update.
 
 ## Latest interface refinements — 0.2.3
 

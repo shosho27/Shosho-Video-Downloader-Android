@@ -413,6 +413,43 @@ Worklog start/end: command not found on PATH; attempts failed, no diary entry re
 - Commit/push: current attributed interface/naming/log commit on feat/combined-video-editor; check local/remote parity on resume.
 - Worklog: command unavailable on PATH; start attempt failed, no diary entry recorded.
 
+### Handoff record — 2026-12-11 / Claude Code (Opus 5.5): Transcript and app self-update
+
+```text
+Date / agent: 2026-12-11 / Claude Code (Opus 5.5)
+Branch and starting commit: feat/transcript-self-update, branched from feat/combined-video-editor @ 95b0a0e, in a separate worktree
+  (../Shosho-Video-Downloader-Android-transcript). The main checkout's uncommitted work (10 modified files, SaveClipWorkflow.kt and its test,
+  version 0.2.4/6) was left untouched at Shane's direction; it is NOT in this branch.
+Scope and checkpoint: Shane-requested additions outside checkpoints 0-7: (1) Transcript feature folding in the YouScribe app's function,
+  (2) whole-app self-update from GitHub releases.
+Files/features changed:
+  - core/Captions.kt (+CaptionsTest): VTT/SRT parsing, YouTube rolling auto-caption dedupe, subtitle file choice, plain/timestamped formatting.
+  - app/TranscriptEngine.kt (+TranscriptEngineTest): YouTube direct player request (ported from YouScribe) with yt-dlp fallback; JSON3 parsing.
+  - Engine.fetchSubtitles: yt-dlp --skip-download --write-subs --write-auto-subs. YouTube is asked for exact codes only
+    (en,en-orig,en-US,en-GB): "en.*" also matches machine-translated tracks and YouTube answers HTTP 429 (seen on device).
+  - app/AppUpdater.kt: candidate releases must carry version.json; compares versionCode, not tags (tag v0.3.0 holds versionCode 1).
+    Quiet check at launch and whenever Update Downloader runs; Update app button downloads, verifies SHA-256, opens the installer via
+    the existing FileProvider (new cache-path updates/), requesting REQUEST_INSTALL_PACKAGES permission when needed.
+  - WorkspaceController/MainActivity/activity_main.xml/strings: Transcript section on the Download tab, Update app header button,
+    Cancel also stops a transcript run. release.sh publishes a signed release with version.json. Version 0.4.0 / versionCode 8.
+Build/test commands and results:
+  - ./gradlew test assembleRelease (Android Studio JBR 21, ANDROID_HOME=/opt/homebrew/share/android-commandlinetools) -> PASS.
+    core 36 + 6 Captions tests; app 5 + 2 TranscriptEngine tests; signed with the release key (cert SHA-256 b0cc73fc...78c9).
+Device / Android / installed version: Samsung SM_S948U. Installed a 0.3.9 / versionCode 7 test build over 0.2.4 (data kept), then
+  published v0.4.0 (8) to exercise the updater.
+  - Verified in the installed app: YouTube transcript via direct path (TED talk, 12,360 chars, punctuated); yt-dlp fallback path forced with an
+    attribution_link URL ("Me at the zoo", via yt-dlp, ~3 s); Timestamps toggles formatting without refetch; Copy transcript placed above text.
+  - Verified updater: launch check found v0.4.0 and ignored older tag-mislabeled releases; download + checksum OK (~4 s for 61 MB);
+    Android's Install unknown apps screen opened. Final install depends on Shane's taps.
+  - Not yet verified: TikTok / Instagram / X / Facebook / LinkedIn transcripts in-app (need real public links).
+Visible result left for Shane: app open on the phone mid-update; GitHub release v0.4.0.
+Open issues and decisions: merging this branch with the main checkout's uncommitted 0.2.4 work; both touch app/build.gradle.kts,
+  MainActivity, WorkspaceController, activity_main.xml and strings.xml, so expect conflicts. Keep versionCode >= 9 for the next release.
+Next exact action: test non-YouTube transcripts with links from Shane; after the 0.2.4 work is committed, merge it with this branch and release.
+Commit(s), push result and parity evidence: pushed feat/transcript-self-update to origin; release v0.4.0 targets 72c465a.
+Worklog start/end recorded or specific blocker: worklog not found on PATH; no entry recorded.
+```
+
 ### Template for the next session entry
 
 ```text
