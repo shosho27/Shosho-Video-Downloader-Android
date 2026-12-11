@@ -77,6 +77,8 @@ data class WorkspaceUiState(
     val queue: List<VideoQueueItem> = emptyList(),
     val activeIndex: Int = 0,
     val outputMode: OutputMode = OutputMode.SAVE_CLIP,
+    val customOutputName: String = "",
+    val saveClipAlsoCompress: Boolean = false,
     // Compression settings (defaults preserved from Clip to Claude)
     val compressTargetMbText: String = "9.5",
     val compressAuto: Boolean = true,
@@ -93,6 +95,9 @@ data class WorkspaceUiState(
     val exportItemProgress: Int = 0,
     val exportStatus: String = "",
     val exportSummaryFolder: String? = null,
+    val lastExportMode: OutputMode? = null,
+    val savedClipTargets: List<SavedClipSnapshot<Uri>> = emptyList(),
+    val savedClipCustomName: String = "",
     val publishedOutputs: List<OutputStore.PublishedFile> = emptyList(),
     val exportFailures: List<ExportItemFailure> = emptyList(),
     val exportCancelled: Boolean = false,
@@ -167,6 +172,44 @@ object WorkspaceController {
         _state.update { it.copy(outputMode = mode) }
     }
 
+    fun updateCustomOutputName(name: String) {
+        _state.update { it.copy(customOutputName = name) }
+    }
+
+    fun setSaveClipAlsoCompress(enabled: Boolean) {
+        _state.update { it.copy(saveClipAlsoCompress = enabled) }
+    }
+
+    fun goToCompressAfterSave() {
+        _state.update { s ->
+            if (s.savedClipTargets.isEmpty()) return@update s
+            val restoredQueue = SaveClipWorkflow.buildCompressQueueFromSnapshots(s.savedClipTargets) { target ->
+                VideoQueueItem(
+                    id = target.sourceItemId,
+                    uri = target.sourceUri,
+                    displayName = target.displayName,
+                    info = target.info,
+                    probeError = null,
+                    trimRange = target.trimRange,
+                    isTrimCustomized = true,
+                )
+            }
+            s.copy(
+                queue = restoredQueue,
+                activeIndex = 0,
+                outputMode = OutputMode.COMPRESS_MP4,
+                customOutputName = s.savedClipCustomName,
+                publishedOutputs = emptyList(),
+                exportFailures = emptyList(),
+                exportCancelled = false,
+                exportStatus = "",
+                lastExportMode = null,
+                savedClipTargets = emptyList(),
+                savedClipCustomName = "",
+            )
+        }
+    }
+
     fun updateCompressSettings(
         targetMbText: String? = null,
         auto: Boolean? = null,
@@ -216,6 +259,9 @@ object WorkspaceController {
                 exportFailures = emptyList(),
                 exportCancelled = false,
                 exportStatus = "",
+                lastExportMode = null,
+                savedClipTargets = emptyList(),
+                savedClipCustomName = "",
             )
         }
     }
@@ -273,10 +319,14 @@ object WorkspaceController {
                 activeTab = if (switchToWorkspace) AppTab.WORKSPACE else s.activeTab,
                 queue = combined,
                 activeIndex = newActiveIdx.coerceIn(0, combined.lastIndex),
+                customOutputName = if (append) s.customOutputName else "",
                 publishedOutputs = if (append) s.publishedOutputs else emptyList(),
                 exportFailures = if (append) s.exportFailures else emptyList(),
                 exportCancelled = false,
                 exportStatus = if (append) s.exportStatus else "",
+                lastExportMode = if (append) s.lastExportMode else null,
+                savedClipTargets = if (append) s.savedClipTargets else emptyList(),
+                savedClipCustomName = if (append) s.savedClipCustomName else "",
             )
         }
         appendLog("Loaded ${newItems.size} video(s): ${newItems.joinToString(", ") { it.displayName }}")
@@ -571,13 +621,30 @@ object WorkspaceController {
 
         return when (s.outputMode) {
             OutputMode.SAVE_CLIP -> {
-                if (single != null && single.probeError != null) single.probeError
-                else if (singleInfo != null && singleTrim != null) singleTrim.problem(singleInfo.durationMs)
-                else null
+                val trimErr = when {
+                    single != null && single.probeError != null -> single.probeError
+                    singleInfo != null && singleTrim != null -> singleTrim.problem(singleInfo.durationMs)
+                    else -> null
+                }
+                if (trimErr != null) {
+                    trimErr
+                } else if (s.saveClipAlsoCompress) {
+                    currentCompressTemplate(singleTrim).problem(
+                        videoDurationSec = singleInfo?.durationSec,
+                        trimRange = singleTrim,
+                        videoDurationMs = singleInfo?.durationMs,
+                    )
+                } else {
+                    null
+                }
             }
             OutputMode.COMPRESS_MP4 -> {
                 val c = currentCompressTemplate(singleTrim)
-                c.problem(singleInfo?.durationSec)
+                c.problem(
+                    videoDurationSec = singleInfo?.durationSec,
+                    trimRange = singleTrim,
+                    videoDurationMs = singleInfo?.durationMs,
+                )
             }
             OutputMode.FRAMES_PDF -> {
                 val pdf = currentSamplingSettings()
@@ -603,6 +670,8 @@ object WorkspaceController {
 
         val batch = snap.queue.toList()
         val mode = snap.outputMode
+        val customBaseInput = PackageBuilder.customBaseName(snap.customOutputName)
+        val alsoCompress = mode == OutputMode.SAVE_CLIP && snap.saveClipAlsoCompress
         val compressAuto = snap.compressAuto
         val compressTemplate = currentCompressTemplate(null)
         val pdfSettings = currentSamplingSettings()
@@ -612,7 +681,7 @@ object WorkspaceController {
             OutputMode.COMPRESS_MP4, OutputMode.FRAMES_PDF -> "$C2C_FOLDER/$timestamp"
         }
         val modeLabel = when (mode) {
-            OutputMode.SAVE_CLIP -> "Saving new clip"
+            OutputMode.SAVE_CLIP -> if (alsoCompress) "Saving & compressing clip" else "Saving new clip"
             OutputMode.COMPRESS_MP4 -> "Compressing MP4"
             OutputMode.FRAMES_PDF -> "Creating Frames PDF"
         }
@@ -624,6 +693,9 @@ object WorkspaceController {
                 exportItemProgress = 0,
                 exportStatus = "$modeLabel…",
                 exportSummaryFolder = if (subFolder != null) "Downloads/$subFolder" else "Downloads",
+                lastExportMode = null,
+                savedClipTargets = emptyList(),
+                savedClipCustomName = "",
                 publishedOutputs = emptyList(),
                 exportFailures = emptyList(),
                 exportCancelled = false,
@@ -636,6 +708,7 @@ object WorkspaceController {
             val workRoot = File(appContext.cacheDir, "export_job_$opId").apply { mkdirs() }
             val published = mutableListOf<OutputStore.PublishedFile>()
             val failures = mutableListOf<ExportItemFailure>()
+            val savedTargets = mutableListOf<SavedClipSnapshot<Uri>>()
             val usedTitles = mutableMapOf<String, Int>()
 
             try {
@@ -678,7 +751,12 @@ object WorkspaceController {
                         }
                         trimRange.problem(info.durationMs)?.let { throw IllegalStateException(it) }
 
-                        val uniqueBase = PackageBuilder.uniqueTitle(item.displayName, usedTitles)
+                        val hasCustomName = customBaseInput != null
+                        val uniqueBase = if (customBaseInput != null) {
+                            PackageBuilder.uniqueBaseName(customBaseInput, usedTitles)
+                        } else {
+                            PackageBuilder.uniqueTitle(item.displayName, usedTitles)
+                        }
                         appendLog(
                             "[$prefix] range=${formatTimeMs(trimRange.startMs)}..${formatTimeMs(trimRange.endMs)} " +
                                 "(${formatTimeMs(trimRange.durationMs)})",
@@ -687,19 +765,111 @@ object WorkspaceController {
                         val tempOutputs = mutableListOf<Pair<File, String>>() // tempFile to desiredDisplayName
                         when (mode) {
                             OutputMode.SAVE_CLIP -> {
-                                val outName = PackageBuilder.trimmedFileName(uniqueBase, trimRange)
+                                val outName = PackageBuilder.clipFileName(uniqueBase, hasCustomName, trimRange)
                                 val outFile = File(itemWorkDir, "clip.mp4")
-                                FfmpegProcessor.exportTrimmedClip(
-                                    context = appContext,
-                                    inputFile = localInput,
-                                    trimRange = trimRange,
+                                val compressedFile = File(itemWorkDir, "compressed.mp4")
+                                val clipProgressSpan = if (alsoCompress) 0.41 else 0.87
+                                SaveClipWorkflow.runSaveClipItem(
+                                    sourceItemId = item.id,
+                                    sourceUri = item.uri,
+                                    displayName = item.displayName,
                                     info = info,
-                                    outFile = outFile,
-                                    cancelHandle = handle,
-                                    onProgress = { reportProgress(0.05 + it * 0.90, "exporting clip") },
-                                    onLog = { appendLog(it) },
+                                    trimRange = trimRange,
+                                    clipOutFile = outFile,
+                                    clipOutName = outName,
+                                    alsoCompress = alsoCompress,
+                                    compressedOutFile = compressedFile,
+                                    isCancelled = { handle.isCancelled || activeOpId != opId },
+                                    encodeClip = {
+                                        FfmpegProcessor.exportTrimmedClip(
+                                            context = appContext,
+                                            inputFile = localInput,
+                                            trimRange = trimRange,
+                                            info = info,
+                                            outFile = outFile,
+                                            cancelHandle = handle,
+                                            onProgress = { reportProgress(0.05 + it * clipProgressSpan, "exporting clip") },
+                                            onLog = { appendLog(it) },
+                                        )
+                                    },
+                                    publishFile = { file, desiredName ->
+                                        val isClip = file == outFile
+                                        reportProgress(
+                                            if (isClip && alsoCompress) 0.48 else 0.96,
+                                            if (isClip) "saving clip to Downloads" else "saving compressed MP4 to Downloads",
+                                        )
+                                        OutputStore.publishToDownloads(
+                                            context = appContext,
+                                            sourceFile = file,
+                                            desiredName = desiredName,
+                                            subFolder = subFolder,
+                                            isCancelled = { handle.isCancelled || activeOpId != opId },
+                                        )
+                                    },
+                                    onClipPublished = { pub, snapshot ->
+                                        published += pub
+                                        savedTargets += snapshot
+                                        appendLog(
+                                            String.format(
+                                                Locale.ROOT,
+                                                "Published %s (%.2f MB) -> %s",
+                                                pub.displayName,
+                                                pub.sizeBytes / 1_048_576.0,
+                                                pub.relativeFolder,
+                                            ),
+                                        )
+                                    },
+                                    encodeCompressed = {
+                                        val baseSettings = compressTemplate.copy(
+                                            startSec = trimRange.startSec,
+                                            endSec = trimRange.endSec,
+                                            includeAudio = compressTemplate.includeAudio && info.hasAudio,
+                                        )
+                                        baseSettings.problem(info.durationSec, trimRange, info.durationMs)
+                                            ?.let { throw IllegalStateException(it) }
+
+                                        var planDesc = "manual settings"
+                                        val resolved = if (compressAuto) {
+                                            val plan = AutoPlan.choose(info, baseSettings, FfmpegProcessor.QUALITY_BPP_THRESHOLD)
+                                            planDesc = plan.describe()
+                                            appendLog("[$prefix] AutoPlan: $planDesc")
+                                            baseSettings.copy(maxSide = plan.maxSide, fps = plan.fps)
+                                        } else {
+                                            baseSettings.cappedToSourceFps(info.fps)
+                                        }
+                                        val outFps = resolved.fps ?: info.fps.takeIf { it in 1.0..120.0 }
+                                        val compressedOutName = uniqueBase + PackageBuilder.c2cSuffix(outFps) + ".mp4"
+
+                                        FfmpegProcessor.compressMp4(
+                                            context = appContext,
+                                            inputFile = localInput,
+                                            videoDurationSec = info.durationSec,
+                                            settings = resolved,
+                                            outFile = compressedFile,
+                                            cancelHandle = handle,
+                                            onProgress = { reportProgress(0.50 + it * 0.44, "compressing ($planDesc)") },
+                                            onLog = { appendLog(it) },
+                                        )
+                                        compressedOutName
+                                    },
+                                    onCompressedPublished = { pub ->
+                                        published += pub
+                                        appendLog(
+                                            String.format(
+                                                Locale.ROOT,
+                                                "Published %s (%.2f MB) -> %s",
+                                                pub.displayName,
+                                                pub.sizeBytes / 1_048_576.0,
+                                                pub.relativeFolder,
+                                            ),
+                                        )
+                                    },
+                                    onCompressionFailed = { e ->
+                                        val reason = friendlyError(e)
+                                        failures += ExportItemFailure("${item.displayName} (compressed)", reason)
+                                        appendLog("[$prefix] Compression failed (full clip kept): $reason")
+                                    },
                                 )
-                                tempOutputs += outFile to outName
                             }
 
                             OutputMode.COMPRESS_MP4 -> {
@@ -708,7 +878,8 @@ object WorkspaceController {
                                     endSec = trimRange.endSec,
                                     includeAudio = compressTemplate.includeAudio && info.hasAudio,
                                 )
-                                baseSettings.problem(info.durationSec)?.let { throw IllegalStateException(it) }
+                                baseSettings.problem(info.durationSec, trimRange, info.durationMs)
+                                    ?.let { throw IllegalStateException(it) }
 
                                 var planDesc = "manual settings"
                                 val resolved = if (compressAuto) {
@@ -759,6 +930,7 @@ object WorkspaceController {
                                     nameSuffix = PackageBuilder.c2cSuffix(pdfSettings.fps),
                                     startOffsetSec = trimRange.startSec,
                                     strictByteLimit = true,
+                                    baseNameOverride = uniqueBase,
                                     checkCancelled = {
                                         if (handle.isCancelled || activeOpId != opId) throw CancelledException()
                                     },
@@ -769,25 +941,27 @@ object WorkspaceController {
                         }
 
                         if (handle.isCancelled || activeOpId != opId) throw CancelledException()
-                        reportProgress(0.96, "saving to Downloads")
-                        for ((tempFile, desiredName) in tempOutputs) {
-                            val pub = OutputStore.publishToDownloads(
-                                context = appContext,
-                                sourceFile = tempFile,
-                                desiredName = desiredName,
-                                subFolder = subFolder,
-                                isCancelled = { handle.isCancelled || activeOpId != opId },
-                            )
-                            published += pub
-                            appendLog(
-                                String.format(
-                                    Locale.ROOT,
-                                    "Published %s (%.2f MB) -> %s",
-                                    pub.displayName,
-                                    pub.sizeBytes / 1_048_576.0,
-                                    pub.relativeFolder,
-                                ),
-                            )
+                        if (tempOutputs.isNotEmpty()) {
+                            reportProgress(0.96, "saving to Downloads")
+                            for ((tempFile, desiredName) in tempOutputs) {
+                                val pub = OutputStore.publishToDownloads(
+                                    context = appContext,
+                                    sourceFile = tempFile,
+                                    desiredName = desiredName,
+                                    subFolder = subFolder,
+                                    isCancelled = { handle.isCancelled || activeOpId != opId },
+                                )
+                                published += pub
+                                appendLog(
+                                    String.format(
+                                        Locale.ROOT,
+                                        "Published %s (%.2f MB) -> %s",
+                                        pub.displayName,
+                                        pub.sizeBytes / 1_048_576.0,
+                                        pub.relativeFolder,
+                                    ),
+                                )
+                            }
                         }
                         reportProgress(1.0, "done")
                     } catch (_: CancelledException) {
@@ -834,7 +1008,7 @@ object WorkspaceController {
                             append("No files saved.")
                         }
                         if (wasCancelled && published.isNotEmpty()) {
-                            append(" Cancelled remaining items.")
+                            append(" Cancelled remaining work.")
                         }
                         if (failures.isNotEmpty()) {
                             append(" ${failures.size} failed.")
@@ -847,6 +1021,9 @@ object WorkspaceController {
                             exportItemProgress = if (!wasCancelled && failures.isEmpty()) 100 else 0,
                             exportStatus = finalStatus,
                             exportSummaryFolder = folderLabel,
+                            lastExportMode = mode,
+                            savedClipTargets = savedTargets.toList(),
+                            savedClipCustomName = if (savedTargets.isNotEmpty()) snap.customOutputName else "",
                             publishedOutputs = published.toList(),
                             exportFailures = failures.toList(),
                             exportCancelled = wasCancelled,

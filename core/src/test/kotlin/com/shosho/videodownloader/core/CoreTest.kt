@@ -164,6 +164,31 @@ class CoreTest {
         assertTrue(compress(start = 29.8).problem(30.0) != null)
     }
 
+    @Test fun compressValidationAcceptsExactHalfSecondAcrossFloatBoundaries() {
+        val exact500 = TrimRange(900L, 1_400L)
+        assertTrue(exact500.endSec - exact500.startSec < 0.5) // 1.4 - 0.9 == 0.4999999999999999
+        val c500 = compress(start = exact500.startSec, end = exact500.endSec)
+        assertNull(c500.problem(10.0))
+        assertNull(c500.problem(1.4))
+        assertNull(c500.problem(10.0, exact500, 10_000L))
+        assertNull(c500.problem(1.4, exact500, 1_400L))
+
+        // Other IEEE-754 decimal pairs that are exactly 500 ms apart
+        listOf(100L to 600L, 200L to 700L, 10_900L to 11_400L, 59_900L to 60_400L).forEach { (s, e) ->
+            val range = TrimRange(s, e)
+            val settings = compress(start = range.startSec, end = range.endSec)
+            assertNull("Expected $s..$e ms to pass seconds check", settings.problem(120.0))
+            assertNull("Expected $s..$e ms to pass ms check", settings.problem(120.0, range, 120_000L))
+        }
+
+        // 499 ms must still be rejected in both seconds-based and millisecond-based checks
+        val short499 = TrimRange(900L, 1_399L)
+        val c499 = compress(start = short499.startSec, end = short499.endSec)
+        assertNotNull(c499.problem(10.0))
+        assertNotNull(c499.problem(10.0, short499, 10_000L))
+        assertNotNull(c499.problem(1.399, short499, 1_399L))
+    }
+
     @Test fun warnsWhenBitrateIsTooLowForThePicture() {
         assertEquals(null, compress().qualityWarning(30.0))
         assertTrue(compress(target = 1.0, side = 1920).qualityWarning(120.0) != null)
@@ -249,6 +274,42 @@ class CoreTest {
         val used = mutableMapOf<String, Int>()
         assertEquals("clip", PackageBuilder.uniqueTitle("clip.mp4", used))
         assertEquals("clip (2)", PackageBuilder.uniqueTitle("clip.mp4", used))
+    }
+
+    @Test fun customClipBaseNameSanitizesPreservesDecimalsAndDeduplicates() {
+        assertNull(PackageBuilder.customBaseName(null))
+        assertNull(PackageBuilder.customBaseName("   "))
+        assertNull(PackageBuilder.customBaseName("..."))
+        assertEquals("Passing drill", PackageBuilder.customBaseName("Passing drill"))
+        assertEquals("Passing drill", PackageBuilder.customBaseName(" Passing drill.MP4 "))
+        assertEquals("Drill 1.5", PackageBuilder.customBaseName("Drill 1.5"))
+        assertEquals("Drill 1.5", PackageBuilder.customBaseName("Drill 1.5.mp4"))
+        assertEquals("bad_name", PackageBuilder.customBaseName("bad/name"))
+
+        val used = mutableMapOf<String, Int>()
+        val first = PackageBuilder.uniqueBaseName(PackageBuilder.customBaseName("Drill 1.5")!!, used)
+        val second = PackageBuilder.uniqueBaseName(PackageBuilder.customBaseName("Drill 1.5")!!, used)
+        assertEquals("Drill 1.5.mp4", PackageBuilder.clipFileName(first, isCustomName = true, trim = TrimRange(5_000L, 18_000L)))
+        assertEquals("Drill 1.5 (2).mp4", PackageBuilder.clipFileName(second, isCustomName = true, trim = TrimRange(5_000L, 18_000L)))
+        assertEquals(
+            "Practice clip trimmed 0m05s-0m18s.mp4",
+            PackageBuilder.clipFileName("Practice clip", isCustomName = false, trim = TrimRange(5_000L, 18_000L)),
+        )
+    }
+
+    @Test fun nudgeStartAndEndStepAccuratelyAndNeverCross() {
+        val range = TrimRange(2_000L, 5_000L)
+        assertEquals(TrimRange(2_100L, 5_000L), range.nudgeStart(100L, 10_000L))
+        assertEquals(TrimRange(1_900L, 5_000L), range.nudgeStart(-100L, 10_000L))
+        assertEquals(TrimRange(1_000L, 5_000L), range.nudgeStart(-1_000L, 10_000L))
+        assertEquals(TrimRange(0L, 5_000L), range.nudgeStart(-5_000L, 10_000L))
+        assertEquals(TrimRange(4_500L, 5_000L), range.nudgeStart(10_000L, 10_000L))
+
+        assertEquals(TrimRange(2_000L, 5_100L), range.nudgeEnd(100L, 10_000L))
+        assertEquals(TrimRange(2_000L, 4_900L), range.nudgeEnd(-100L, 10_000L))
+        assertEquals(TrimRange(2_000L, 6_000L), range.nudgeEnd(1_000L, 10_000L))
+        assertEquals(TrimRange(2_000L, 10_000L), range.nudgeEnd(20_000L, 10_000L))
+        assertEquals(TrimRange(2_000L, 2_500L), range.nudgeEnd(-10_000L, 10_000L))
     }
 
     @Test fun pdfNamesCarryTheSuffix() {

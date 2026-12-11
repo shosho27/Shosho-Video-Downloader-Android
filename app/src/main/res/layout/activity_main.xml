@@ -89,6 +89,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
             android:orientation="vertical"
             android:padding="14dp">
 
@@ -588,7 +590,7 @@
                         android:layout_marginTop="8dp"
                         android:contentDescription="Video timeline trimmer" />
 
-                    <!-- Exact start / end / duration controls (tap Start/End to edit precisely) -->
+                    <!-- Exact start / end controls with inline fine/coarse nudge buttons -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -598,21 +600,109 @@
                         android:orientation="horizontal">
 
                         <Button
+                            android:id="@+id/startMinus1sButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="0.8"
+                            android:contentDescription="Move start back 1 second"
+                            android:text="@string/nudge_minus_1s" />
+
+                        <Button
+                            android:id="@+id/startMinusTenthsButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.85"
+                            android:contentDescription="Move start back 0.1 seconds"
+                            android:text="@string/nudge_minus_tenth" />
+
+                        <Button
                             android:id="@+id/startTimeButton"
                             style="@style/SecondaryCompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="56dp"
-                            android:layout_weight="1"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1.5"
                             android:text="Start\n00:00.0" />
 
                         <Button
+                            android:id="@+id/startPlusTenthsButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.85"
+                            android:contentDescription="Move start forward 0.1 seconds"
+                            android:text="@string/nudge_plus_tenth" />
+
+                        <Button
+                            android:id="@+id/startPlus1sButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.8"
+                            android:contentDescription="Move start forward 1 second"
+                            android:text="@string/nudge_plus_1s" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/endMinus1sButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="0.8"
+                            android:contentDescription="Move end back 1 second"
+                            android:text="@string/nudge_minus_1s" />
+
+                        <Button
+                            android:id="@+id/endMinusTenthsButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.85"
+                            android:contentDescription="Move end back 0.1 seconds"
+                            android:text="@string/nudge_minus_tenth" />
+
+                        <Button
                             android:id="@+id/endTimeButton"
-                            android:layout_marginStart="8dp"
                             style="@style/SecondaryCompactButton"
                             android:layout_width="0dp"
-                            android:layout_height="56dp"
-                            android:layout_weight="1"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1.5"
                             android:text="End\n00:00.0" />
+
+                        <Button
+                            android:id="@+id/endPlusTenthsButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.85"
+                            android:contentDescription="Move end forward 0.1 seconds"
+                            android:text="@string/nudge_plus_tenth" />
+
+                        <Button
+                            android:id="@+id/endPlus1sButton"
+                            style="@style/NudgeButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.8"
+                            android:contentDescription="Move end forward 1 second"
+                            android:text="@string/nudge_plus_1s" />
                     </LinearLayout>
 
                         <TextView
@@ -679,20 +769,48 @@
                         android:orientation="vertical"
                         android:padding="10dp">
 
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/workspaceCustomNameInput"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:hint="@string/clip_name_hint"
+                            android:imeOptions="actionDone"
+                            android:inputType="textCapSentences"
+                            android:singleLine="true"
+                            android:textColor="@color/shosho_text"
+                            android:textColorHint="@color/shosho_text_secondary" />
+
                         <!-- 1. Save new clip -->
-                        <TextView
+                        <LinearLayout
                             android:id="@+id/saveClipOptionsGroup"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/save_clip_note"
-                            android:textColor="@color/shosho_text_secondary"
-                            android:textSize="12sp" />
+                            android:orientation="vertical">
 
-                        <!-- 2. Compress MP4 -->
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/save_clip_note"
+                                android:textColor="@color/shosho_text_secondary"
+                                android:textSize="12sp" />
+
+                            <CheckBox
+                                android:id="@+id/saveClipCompressCheckbox"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:checked="false"
+                                android:text="@string/save_clip_also_compress"
+                                android:textColor="@color/shosho_text" />
+                        </LinearLayout>
+
+                        <!-- 2. Compress MP4 (shown standalone or when "Also create compressed MP4" is checked) -->
                         <LinearLayout
                             android:id="@+id/compressOptionsGroup"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
                             android:orientation="vertical"
                             android:visibility="gone">
 
@@ -1042,6 +1160,15 @@
                                 android:layout_weight="1"
                                 android:text="@string/back_to_source" />
                         </LinearLayout>
+
+                        <Button
+                            android:id="@+id/resultsCompressButton"
+                            style="@style/CompactButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/compress_saved_clip"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>

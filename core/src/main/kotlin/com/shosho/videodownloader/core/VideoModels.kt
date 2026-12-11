@@ -89,6 +89,12 @@ data class TrimRange(val startMs: Long, val endMs: Long) {
         return TrimRange(clampedStart, newEndMs.coerceIn(minEnd, totalDurationMs))
     }
 
+    fun nudgeStart(deltaMs: Long, totalDurationMs: Long, minDurationMs: Long = MIN_DURATION_MS): TrimRange =
+        withStart(startMs + deltaMs, totalDurationMs, minDurationMs)
+
+    fun nudgeEnd(deltaMs: Long, totalDurationMs: Long, minDurationMs: Long = MIN_DURATION_MS): TrimRange =
+        withEnd(endMs + deltaMs, totalDurationMs, minDurationMs)
+
     companion object {
         const val MIN_DURATION_MS = 500L
 
