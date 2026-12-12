@@ -682,6 +682,86 @@ object WorkspaceController {
 
     fun clearMarkers() = updateActiveVideo { it.copy(markers = emptyList()) }
 
+    /** Moves the active video one place earlier (-1) or later (+1) in the queue, for Combine's order. */
+    fun moveActive(delta: Int) {
+        _state.update { s ->
+            val i = s.activeIndex; val j = i + delta
+            if (s.isAnyJobRunning || i !in s.queue.indices || j !in s.queue.indices) s
+            else s.copy(queue = s.queue.toMutableList().also { java.util.Collections.swap(it, i, j) }, activeIndex = j)
+        }
+    }
+
+    /**
+     * Joins every queued video in order, each trimmed, into one MP4 in Downloads (Video Boss on Mac's Combine):
+     * scaled to fit the first video's frame, silent where a video has no audio.
+     */
+    fun startCombine(context: Context) {
+        val snap = _state.value
+        if (snap.isAnyJobRunning || snap.queue.size < 2) return
+        if (snap.queue.any { it.info == null }) {
+            _state.update { it.copy(exportStatus = "Wait until every video has been read, or remove unreadable ones.") }
+            return
+        }
+        val items = snap.queue.toList()
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        activeOpId = opId
+        activeCancelHandle = handle
+        val label = "Combining ${items.size} videos"
+        _state.update {
+            it.copy(
+                exportRunning = true, exportOverallProgress = 0, exportItemProgress = 0, exportStatus = "$label…",
+                exportSummaryFolder = null, lastExportMode = null, savedClipTargets = emptyList(),
+                publishedOutputs = emptyList(), exportFailures = emptyList(), exportCancelled = false,
+            )
+        }
+        appendLog("$label: " + items.joinToString(" + ") { "${it.displayName} [${formatTimeMs(it.effectiveTrimRange.startMs)}–${formatTimeMs(it.effectiveTrimRange.endMs)}]" })
+        ExportForegroundService.update(appContext, label, "Starting…", 0)
+        jobExecutor.execute {
+            val work = File(appContext.cacheDir, "combine_$opId").apply { mkdirs() }
+            var status: String
+            val published = mutableListOf<OutputStore.PublishedFile>()
+            try {
+                val pieces = items.mapIndexed { i, item ->
+                    if (activeOpId == opId) _state.update { it.copy(exportStatus = "Preparing video ${i + 1} of ${items.size}…", exportOverallProgress = i * 10 / items.size) }
+                    val local = FfmpegProcessor.copyUriToWorkFile(appContext, item.uri, File(work, "in_$i"), item.displayName, handle)
+                    com.shosho.videodownloader.core.CombinePiece(local.absolutePath, item.effectiveTrimRange, item.info!!)
+                }
+                val out = File(work, "combined.mp4")
+                FfmpegProcessor.combine(appContext, pieces, out, handle, onProgress = { f ->
+                    if (activeOpId != opId) return@combine
+                    val overall = 10 + (f.coerceIn(0.0, 1.0) * 90).toInt()
+                    val line = "Combining… ${(f * 100).toInt()}%"
+                    _state.update { it.copy(exportOverallProgress = overall, exportItemProgress = (f * 100).toInt(), exportStatus = line) }
+                    ExportForegroundService.update(appContext, label, line, overall)
+                }, onLog = { appendLog(it) })
+                val stem = items[0].displayName.substringBeforeLast('.').take(120)
+                published += OutputStore.publishToDownloads(appContext, out, "$stem combined.mp4", null) { handle.isCancelled }
+                status = "Saved ${published[0].displayName} to Downloads."
+            } catch (e: Throwable) {
+                status = if (handle.isCancelled || e is CancelledException) "Cancelled. Nothing saved." else "Combine failed: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                work.deleteRecursively()
+                ExportForegroundService.stop(appContext)
+            }
+            if (activeOpId == opId) {
+                activeCancelHandle = null
+                _state.update {
+                    it.copy(
+                        exportRunning = false,
+                        exportOverallProgress = if (published.isNotEmpty()) 100 else it.exportOverallProgress,
+                        exportStatus = status,
+                        exportSummaryFolder = "Downloads",
+                        publishedOutputs = published.toList(),
+                        exportCancelled = handle.isCancelled,
+                    )
+                }
+                appendLog(status)
+            }
+        }
+    }
+
     /** Saves one MP4 per section between the active video's markers, inside its trim range (Video Boss on Mac). */
     fun startSplit(context: Context) {
         val snap = _state.value

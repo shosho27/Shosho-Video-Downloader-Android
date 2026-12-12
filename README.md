@@ -59,6 +59,13 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Combine (0.7.0):** with two or more videos in Trim & Prepare, the queue bar
+  has ◀ Earlier / Later ▶ to reorder the current video and "Combine all (N)",
+  which joins every video in order, each with its own trim, into one MP4 in
+  Downloads. Every part is scaled to fit the first video's frame (black bars),
+  and a video without sound is silent. The ffmpeg command was checked on the Mac
+  (landscape + portrait-without-audio test clips) on 2026-12-12; not yet tried on
+  the phone.
 - **Split at markers (0.6.4):** on Trim & Prepare, Add marker puts a cut point at
   the playhead; Split saves one MP4 per part inside the trim range to Downloads
   (named "… part 1.mp4", "… part 2.mp4"). Markers closer than half a second to a

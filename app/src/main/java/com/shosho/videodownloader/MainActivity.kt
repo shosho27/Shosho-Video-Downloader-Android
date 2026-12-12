@@ -388,6 +388,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.moveEarlierButton.setOnClickListener { WorkspaceController.moveActive(-1) }
+        binding.moveLaterButton.setOnClickListener { WorkspaceController.moveActive(+1) }
+        binding.combineButton.setOnClickListener {
+            player?.takeIf { it.isPlaying }?.pause()
+            WorkspaceController.startCombine(this)
+        }
         binding.addMarkerButton.setOnClickListener {
             val pos = player?.currentPosition ?: return@setOnClickListener
             player?.takeIf { it.isPlaying }?.pause()
@@ -591,6 +597,10 @@ class MainActivity : AppCompatActivity() {
             binding.prevVideoButton.isEnabled = state.activeIndex > 0 && !state.exportRunning
             binding.nextVideoButton.isEnabled = state.activeIndex < state.queue.lastIndex && !state.exportRunning
             binding.toggleQueueSummaryButton.text = if (queueSummaryExpanded) "Hide" else "Queue"
+            binding.moveEarlierButton.isEnabled = state.activeIndex > 0 && !state.isAnyJobRunning
+            binding.moveLaterButton.isEnabled = state.activeIndex < state.queue.lastIndex && !state.isAnyJobRunning
+            binding.combineButton.isEnabled = !state.isAnyJobRunning && state.queue.all { it.info != null }
+            binding.combineButton.text = "Combine all (${state.queue.size})"
             binding.queueSummaryText.visibility = if (queueSummaryExpanded) View.VISIBLE else View.GONE
             if (queueSummaryExpanded) {
                 binding.queueSummaryText.text = state.queue.mapIndexed { i, item ->

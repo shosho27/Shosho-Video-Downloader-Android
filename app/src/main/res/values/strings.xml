@@ -50,4 +50,7 @@
     <string name="add_marker">Add marker</string>
     <string name="clear_markers">Clear</string>
     <string name="split_at_markers">Split</string>
+    <string name="move_earlier">◀ Earlier</string>
+    <string name="move_later">Later ▶</string>
+    <string name="combine_all">Combine all</string>
 </resources>

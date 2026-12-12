@@ -554,6 +554,28 @@ object FfmpegProcessor {
         }
     }
 
+    /** Joins [pieces] (local files) into [outFile] with [com.shosho.videodownloader.core.Combine]. */
+    fun combine(
+        context: Context,
+        pieces: List<com.shosho.videodownloader.core.CombinePiece>,
+        outFile: File,
+        cancelHandle: CancellationHandle,
+        onProgress: (Double) -> Unit,
+        onLog: (String) -> Unit,
+    ): File {
+        Engine.ensureReady(context)
+        outFile.delete()
+        val cmd = com.shosho.videodownloader.core.Combine.arguments(Engine.ffmpegExe(context).absolutePath, pieces, outFile.absolutePath)
+        val total = com.shosho.videodownloader.core.Combine.totalSeconds(pieces)
+        val (exitCode, tail) = runFfmpegWithProgress(context, cmd, total, cancelHandle, onProgress, onLog)
+        if (cancelHandle.isCancelled) { outFile.delete(); throw CancelledException() }
+        if (exitCode != 0 || !outFile.exists() || outFile.length() <= 0L) {
+            outFile.delete()
+            throw IOException("Combine failed (exit $exitCode): $tail")
+        }
+        return outFile
+    }
+
     private fun runFfmpegWithProgress(
         context: Context,
         command: List<String>,
