@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.6.1 (13)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.6.2 (14)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -63,7 +63,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   Good (720p30) and Sharp (1080p30) buttons with the MB each needs for the
   current trim, only those that fit the source (never upscaled). Tapping one sets
   the MB, long side and frame rate; the MB follows later trim and audio changes.
-  Same tiers and math as Video Boss on Mac. Not yet tried on the phone.
+  Same tiers and math as Video Boss on Mac. Confirmed by Shane on his phone 2026-12-12.
 - **Save frame (0.6.1):** on Trim & Prepare, "Save this frame (PNG)" under the
   timeline saves the frame at the playhead to Downloads at the video's full
   resolution. Confirmed by Shane on his phone 2026-12-12.
