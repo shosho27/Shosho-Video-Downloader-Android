@@ -36,6 +36,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.shosho.videodownloader.core.AutoPlan
 import com.shosho.videodownloader.core.FeedItem
+import com.shosho.videodownloader.core.QualityTier
 import com.shosho.videodownloader.core.Preset
 import com.shosho.videodownloader.core.TrimRange
 import com.shosho.videodownloader.core.formatTimeMs
@@ -647,6 +648,7 @@ class MainActivity : AppCompatActivity() {
         binding.compressOptionsGroup.visibility = if (showCompressOptions) View.VISIBLE else View.GONE
         binding.pdfOptionsGroup.visibility = if (state.outputMode == OutputMode.FRAMES_PDF) View.VISIBLE else View.GONE
         binding.compressManualGroup.visibility = if (state.compressAuto) View.GONE else View.VISIBLE
+        renderTiers(state)
 
         // Sync inputs without moving user cursor
         isProgrammaticEdit = true
@@ -1160,6 +1162,60 @@ class MainActivity : AppCompatActivity() {
             WorkspaceController.startEpisodeTranscript(this, item.copy(), keepShow)
         }
         dialog.show()
+    }
+
+
+    /** The tier the user tapped and the MB text it set, so the size follows later trim and audio changes. */
+    private var chosenTier: QualityTier? = null
+    private var chosenTierMbText: String? = null
+
+    private fun tierMbText(mb: Double) = String.format(Locale.ROOT, "%.1f", mb)
+
+    /** Small / Good / Sharp buttons with the MB each needs for the current trim (Video Boss on Mac's recommendations). */
+    private fun renderTiers(state: WorkspaceUiState) {
+        val video = state.activeVideo
+        val info = video?.info
+        val buttons = listOf(binding.tierButton1, binding.tierButton2, binding.tierButton3)
+        if (info == null || state.queue.size > 1 || info.durationSec <= 0) {
+            binding.tierGroup.visibility = View.GONE
+            return
+        }
+        binding.tierGroup.visibility = View.VISIBLE
+        val w = info.displayWidth; val h = info.displayHeight
+        val clipSec = video.effectiveTrimRange.durationMs / 1000.0
+        fun mb(t: QualityTier) = t.targetMb(w, h, info.fps, clipSec, state.compressIncludeAudio)
+        val active = chosenTier?.takeIf {
+            !state.compressAuto && state.compressMaxSideText.trim() == it.longSide.toString() &&
+                state.compressTargetMbText.trim() == chosenTierMbText
+        }
+        if (active != null) {
+            val now = tierMbText(mb(active))
+            if (now != chosenTierMbText) {   // trim or audio changed: keep the chosen tier's size in step
+                chosenTierMbText = now
+                WorkspaceController.updateCompressSettings(targetMbText = now)
+            }
+        }
+        val tiers = QualityTier.available(w, h, info.fps)
+        buttons.forEachIndexed { i, b ->
+            val t = tiers.getOrNull(i)
+            b.visibility = if (t == null) View.GONE else View.VISIBLE
+            if (t == null) return@forEachIndexed
+            val mark = if (t == active) "✓ " else ""
+            b.text = "$mark${t.name}\n${t.label(w, h, info.fps)} · ${tierMbText(mb(t))} MB"
+            b.isEnabled = !state.isAnyJobRunning
+            b.setOnClickListener {
+                val text = tierMbText(mb(t))
+                val f = t.effectiveFps(info.fps)
+                chosenTier = t
+                chosenTierMbText = text
+                WorkspaceController.updateCompressSettings(
+                    targetMbText = text,
+                    auto = false,
+                    maxSideText = t.longSide.toString(),
+                    fpsText = if (f == Math.rint(f)) f.toInt().toString() else String.format(Locale.ROOT, "%.2f", f),
+                )
+            }
+        }
     }
 
 }

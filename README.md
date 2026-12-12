@@ -59,6 +59,11 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Compress recommendations (0.6.2):** Compress MP4 shows Small (480p24),
+  Good (720p30) and Sharp (1080p30) buttons with the MB each needs for the
+  current trim, only those that fit the source (never upscaled). Tapping one sets
+  the MB, long side and frame rate; the MB follows later trim and audio changes.
+  Same tiers and math as Video Boss on Mac. Not yet tried on the phone.
 - **Save frame (0.6.1):** on Trim & Prepare, "Save this frame (PNG)" under the
   timeline saves the frame at the playhead to Downloads at the video's full
   resolution. Confirmed by Shane on his phone 2026-12-12.

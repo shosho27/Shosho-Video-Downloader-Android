@@ -864,6 +864,57 @@
                             android:orientation="vertical"
                             android:visibility="gone">
 
+                            <LinearLayout
+                                android:id="@+id/tierGroup"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/tier_hint"
+                                    android:textColor="@color/shosho_text_secondary"
+                                    android:textSize="12sp" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:orientation="horizontal">
+
+                                    <Button
+                                        android:id="@+id/tierButton1"
+                                        style="@style/SecondaryCompactButton"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:minHeight="56dp"
+                                        android:textSize="12sp" />
+
+                                    <Button
+                                        android:id="@+id/tierButton2"
+                                        style="@style/SecondaryCompactButton"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:layout_weight="1"
+                                        android:minHeight="56dp"
+                                        android:textSize="12sp" />
+
+                                    <Button
+                                        android:id="@+id/tierButton3"
+                                        style="@style/SecondaryCompactButton"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:layout_weight="1"
+                                        android:minHeight="56dp"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
