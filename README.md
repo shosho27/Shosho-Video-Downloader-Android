@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.6.4 (16)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.7.1 (18)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -69,8 +69,8 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   which joins every video in order, each with its own trim, into one MP4 in
   Downloads. Every part is scaled to fit the first video's frame (black bars),
   and a video without sound is silent. The ffmpeg command was checked on the Mac
-  (landscape + portrait-without-audio test clips) on 2026-12-12; not yet tried on
-  the phone.
+  (landscape + portrait-without-audio test clips); confirmed by Shane on his
+  phone 2026-12-12.
 - **Split at markers (0.6.4):** on Trim & Prepare, Add marker puts a cut point at
   the playhead; Split saves one MP4 per part inside the trim range to Downloads
   (named "… part 1.mp4", "… part 2.mp4"). Markers closer than half a second to a
