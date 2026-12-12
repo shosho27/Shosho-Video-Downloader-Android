@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.2.3 (5)**, installed on Shane's Samsung phone on 2026-12-05.
+Current Android release: **0.5.0 (10)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -57,7 +57,8 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   Share work the same as for captions. Same engine and models as Video Boss on Mac.
   Tested 2026-12-12 on Shane's Samsung (SM-S948U) over USB: Transcribe a file
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
-  in a few seconds. Transcribe download not yet tried on the phone.
+  in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
+  Transcribe download work.
 - **Update app:** appears at the top when a newer release is published here.
   It downloads the APK, verifies its SHA-256 and opens Android's installer
   (the first time, Android asks you to allow this app to install updates).
