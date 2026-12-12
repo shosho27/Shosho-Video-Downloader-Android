@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.5.1 (11)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.6.0 (12)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -66,7 +66,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   DRM-protected), saves it to Downloads and transcribes it with Whisper. A show
   page opens a list of its episodes with a filter box; tap one to transcribe it.
   Same rules as Video Boss on Mac. Parsing checked against live Libsyn and
-  Buzzsprout pages on 2026-12-12; not yet tried on the phone.
+  Buzzsprout pages; confirmed by Shane on his phone 2026-12-12.
 - **Videos with no captions (0.5.1):** when Get transcript finds no captions, the
   app downloads just the video's audio (M4A when offered) into its cache, runs
   Whisper on it, and deletes the audio afterwards. Confirmed by Shane on his phone 2026-12-12.
