@@ -35,6 +35,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.shosho.videodownloader.core.AutoPlan
+import com.shosho.videodownloader.core.FeedItem
 import com.shosho.videodownloader.core.Preset
 import com.shosho.videodownloader.core.TrimRange
 import com.shosho.videodownloader.core.formatTimeMs
@@ -312,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         binding.transcribeDownloadButton.isEnabled = !state.isAnyJobRunning && state.lastDownloadUri != null
         binding.speechModelSpinner.isEnabled = !state.isAnyJobRunning
         if (!state.transcriptRunning) refreshSpeechModelLabels()
+        if (state.episodes.isNotEmpty() && state.episodes !== shownEpisodes) showEpisodePicker(state.episodesShow, state.episodes)
         if (binding.timestampsCheck.isChecked != state.transcriptTimestamps) {
             binding.timestampsCheck.isChecked = state.transcriptTimestamps
         }
@@ -1104,6 +1106,48 @@ class MainActivity : AppCompatActivity() {
         val selected = binding.speechModelSpinner.selectedItemPosition.takeIf { it >= 0 } ?: WorkspaceController.state.value.speechModel.ordinal
         binding.speechModelSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
         binding.speechModelSpinner.setSelection(selected)
+    }
+
+
+    private var shownEpisodes: List<FeedItem>? = null
+
+    /** A podcast show page's episodes: filter by typing, tap one to transcribe it (Video Boss on Mac's episode list). */
+    private fun showEpisodePicker(show: String, items: List<FeedItem>) {
+        shownEpisodes = items
+        val dates = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+        fun label(i: FeedItem) = i.title + (i.date?.let { "\n" + dates.format(java.util.Date(it)) } ?: "")
+        var shown = items
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val filter = EditText(this).apply { hint = "Filter episodes"; isSingleLine = true }
+        val list = android.widget.ListView(this)
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList(items.map(::label)))
+        list.adapter = adapter
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(filter)
+            addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (360 * resources.displayMetrics.density).toInt()))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("$show · ${items.size} episodes")
+            .setView(box)
+            .setNegativeButton("Close", null)
+            .setOnDismissListener { WorkspaceController.clearEpisodes(); shownEpisodes = null }
+            .create()
+        filter.doAfterTextChanged { text ->
+            val words = text?.toString().orEmpty().lowercase().split(' ').filter { it.isNotBlank() }
+            shown = items.filter { item -> words.all { it in item.title.lowercase() } }
+            adapter.clear(); adapter.addAll(shown.map(::label))
+        }
+        list.setOnItemClickListener { _, _, position, _ ->
+            val item = shown.getOrNull(position) ?: return@setOnItemClickListener
+            val keepShow = show
+            dialog.setOnDismissListener(null)
+            dialog.dismiss()
+            shownEpisodes = null
+            WorkspaceController.startEpisodeTranscript(this, item.copy(), keepShow)
+        }
+        dialog.show()
     }
 
 }

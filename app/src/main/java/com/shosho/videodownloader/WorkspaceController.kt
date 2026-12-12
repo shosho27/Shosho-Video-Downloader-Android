@@ -9,6 +9,9 @@ import com.shosho.videodownloader.core.AutoPlan
 import com.shosho.videodownloader.core.CaptionLine
 import com.shosho.videodownloader.core.Captions
 import com.shosho.videodownloader.core.CompressSettings
+import com.shosho.videodownloader.core.FeedItem
+import com.shosho.videodownloader.core.Podcast
+import com.shosho.videodownloader.core.PodcastEpisode
 import com.shosho.videodownloader.core.PackageBuilder
 import com.shosho.videodownloader.core.PdfLimitExceededException
 import com.shosho.videodownloader.core.Preset
@@ -69,6 +72,9 @@ data class WorkspaceUiState(
     val transcriptLines: List<CaptionLine> = emptyList(),
     val transcriptTimestamps: Boolean = false,
     val speechModel: SpeechModel = SpeechModel.STANDARD,
+    /** A podcast show page's episodes, for the episode picker; empty when there's nothing to pick. */
+    val episodes: List<FeedItem> = emptyList(),
+    val episodesShow: String = "",
 
     val appUpdate: AppUpdater.Update? = null,
     val appUpdating: Boolean = false,
@@ -464,12 +470,15 @@ object WorkspaceController {
 
     fun startTranscript(context: Context, rawUrl: String) {
         if (_state.value.isAnyJobRunning) return
-        val url = try {
-            SiteRules.validateUrl(rawUrl)
-        } catch (e: SiteRules.InvalidUrlException) {
-            _state.update { it.copy(transcriptStatus = e.message ?: "Invalid URL.") }
+        val raw = rawUrl.trim()
+        val isPodcast = Podcast.isPodcastLink(raw)
+        val video = runCatching { SiteRules.validateUrl(raw) }
+        val isWebPage = !isPodcast && video.isFailure && Regex("(?i)^https?://\\S+$").matches(raw)
+        if (!isPodcast && !isWebPage && video.isFailure) {
+            _state.update { it.copy(transcriptStatus = video.exceptionOrNull()?.message ?: "Invalid URL.") }
             return
         }
+        val url = video.getOrNull() ?: raw
         val appContext = context.applicationContext
         val opId = nextOpId.getAndIncrement()
         val handle = CancellationHandle()
@@ -485,8 +494,35 @@ object WorkspaceController {
             )
         }
         appendLog("Transcript requested: ${sanitizeLogText(url)}")
+        _state.update { it.copy(episodes = emptyList(), episodesShow = "") }
         jobExecutor.execute {
             try {
+                if (isPodcast) {
+                    _state.update { it.copy(transcriptStatus = "Finding the episode…") }
+                    transcribeEpisode(appContext, PodcastNet.resolve(url) { appendLog(it) }, opId, handle)
+                    return@execute
+                }
+                if (isWebPage) {
+                    _state.update { it.copy(transcriptStatus = "Looking for a podcast on that page…") }
+                    when (val page = PodcastNet.inspectPage(url) { appendLog(it) }) {
+                        is Podcast.PageResult.Episode -> transcribeEpisode(appContext, page.episode, opId, handle)
+                        is Podcast.PageResult.Show -> if (activeOpId == opId) _state.update {
+                            it.copy(
+                                transcriptRunning = false,
+                                transcriptStatus = "Pick an episode of ${page.name} (${page.items.size} episodes).",
+                                episodes = page.items,
+                                episodesShow = page.name,
+                            )
+                        }
+                        Podcast.PageResult.Nothing -> if (activeOpId == opId) _state.update {
+                            it.copy(
+                                transcriptRunning = false,
+                                transcriptStatus = "No podcast episode found on that page. Paste a YouTube, X, Facebook, Instagram, TikTok or LinkedIn video, or a podcast link.",
+                            )
+                        }
+                    }
+                    return@execute
+                }
                 val r = TranscriptEngine.fetch(appContext, url, handle) { appendLog(it) }
                 if (activeOpId != opId) return@execute
                 val kind = when (r.auto) { true -> " (auto-generated)"; false -> ""; null -> "" }
@@ -532,6 +568,63 @@ object WorkspaceController {
             } finally {
                 if (activeOpId == opId) activeCancelHandle = null
             }
+        }
+    }
+
+    /** Transcribes one episode picked from a show page's list. */
+    fun startEpisodeTranscript(context: Context, item: FeedItem, show: String) {
+        if (_state.value.isAnyJobRunning) return
+        clearEpisodes()
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        activeOpId = opId
+        activeCancelHandle = handle
+        _state.update {
+            it.copy(transcriptRunning = true, transcriptStatus = "Starting…", transcriptTitle = null, transcriptMeta = "", transcriptLines = emptyList())
+        }
+        jobExecutor.execute {
+            try {
+                transcribeEpisode(appContext, PodcastEpisode(show, item.title, item.audio, item.date), opId, handle)
+            } catch (e: Throwable) {
+                if (activeOpId != opId) return@execute
+                val msg = if (handle.isCancelled || e is CancelledException) "Cancelled." else "Couldn't transcribe: ${e.message ?: e.javaClass.simpleName}"
+                _state.update { it.copy(transcriptRunning = false, transcriptStatus = msg) }
+                appendLog("Podcast: $msg")
+            } finally {
+                if (activeOpId == opId) activeCancelHandle = null
+            }
+        }
+    }
+
+    fun clearEpisodes() {
+        _state.update { it.copy(episodes = emptyList(), episodesShow = "") }
+    }
+
+    /**
+     * Downloads a podcast episode, saves it to Downloads (like a video download, so Transcribe download and
+     * Share work on it), then runs Whisper on it. Runs on the job thread; throws on failure.
+     */
+    private fun transcribeEpisode(appContext: Context, ep: PodcastEpisode, opId: Long, handle: CancellationHandle) {
+        val name = Podcast.fileName(ep)
+        val work = File(appContext.cacheDir, "podcast_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val file = File(work, name)
+            appendLog("Podcast: downloading ${sanitizeLogText(ep.audio)}")
+            var lastNotify = 0L
+            PodcastNet.download(ep.audio, file, handle) { pct ->
+                if (activeOpId != opId) return@download
+                _state.update { it.copy(transcriptStatus = "Downloading the episode… $pct%") }
+                val now = System.currentTimeMillis()
+                if (now - lastNotify > 1000) { lastNotify = now; ExportForegroundService.update(appContext, "Downloading episode", ep.title, pct) }
+            }
+            val saved = OutputStore.publishToDownloads(appContext, file, name, null) { handle.isCancelled }
+            appendLog("Podcast: saved ${saved.displayName} (${file.length() / 1_000_000} MB)")
+            _state.update { it.copy(lastDownloadName = saved.displayName, lastDownloadUri = saved.uri, lastDownloadSizeBytes = saved.sizeBytes) }
+            runWhisper(appContext, android.net.Uri.fromFile(file), ep.title, opId, handle)
+        } finally {
+            work.deleteRecursively()
+            ExportForegroundService.stop(appContext)
         }
     }
 
