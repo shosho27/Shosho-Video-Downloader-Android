@@ -501,6 +501,25 @@ object WorkspaceController {
                         transcriptLines = r.lines,
                     )
                 }
+            } catch (e: TranscriptEngine.NoCaptionsException) {
+                if (activeOpId != opId) return@execute
+                appendLog("No captions; downloading the audio for Whisper")
+                val work = File(appContext.cacheDir, "audio_${System.nanoTime()}")
+                try {
+                    val audio = Engine.fetchAudio(appContext, url, work, handle, onProgress = { pct ->
+                        if (activeOpId == opId) _state.update { it.copy(transcriptStatus = "No captions. Downloading the audio… $pct%") }
+                    }, onLog = { appendLog(it) })
+                    runWhisper(appContext, Uri.fromFile(audio.file), audio.title, opId, handle)
+                } catch (e2: Throwable) {
+                    if (activeOpId == opId) {
+                        val msg = if (handle.isCancelled || e2 is CancelledException) "Cancelled." else "Couldn't transcribe: ${e2.message ?: e2.javaClass.simpleName}"
+                        _state.update { it.copy(transcriptRunning = false, transcriptStatus = msg) }
+                        appendLog("Whisper fallback: $msg")
+                    }
+                } finally {
+                    work.deleteRecursively()
+                    ExportForegroundService.stop(appContext)
+                }
             } catch (e: Exception) {
                 if (activeOpId != opId) return@execute
                 val msg = when {
@@ -541,33 +560,8 @@ object WorkspaceController {
         }
         appendLog("Whisper transcript requested: ${sanitizeLogText(name)} (${model.id})")
         jobExecutor.execute {
-            val started = System.currentTimeMillis()
-            var lastNotify = 0L
             try {
-                val r = WhisperTranscriber.transcribe(appContext, uri, model, handle, status = { text, pct ->
-                    if (activeOpId != opId) return@transcribe
-                    val line = if (pct >= 0) "$text $pct%" else text
-                    _state.update { s -> if (s.transcriptStatus == line) s else s.copy(transcriptStatus = line) }
-                    val now = System.currentTimeMillis()
-                    if (now - lastNotify > 1000) {
-                        lastNotify = now
-                        ExportForegroundService.update(appContext, "Transcribing", "$name · $line", pct)
-                    }
-                }, log = { appendLog(it) })
-                if (activeOpId != opId) return@execute
-                val secs = (System.currentTimeMillis() - started) / 1000
-                val status = if (r.words == 0) "Done: no speech found (only music or sounds)." else "Transcript ready."
-                val meta = String.format(Locale.ROOT, "English · %,d words · Whisper %s on this phone · %d:%02d", r.words, model.id, secs / 60, secs % 60)
-                _state.update {
-                    it.copy(
-                        transcriptRunning = false,
-                        transcriptStatus = status,
-                        transcriptTitle = name.substringBeforeLast('.'),
-                        transcriptMeta = meta,
-                        transcriptLines = r.lines,
-                    )
-                }
-                appendLog("Whisper: ${r.words} words in ${secs}s")
+                runWhisper(appContext, uri, name, opId, handle)
             } catch (e: Throwable) {
                 if (activeOpId != opId) return@execute
                 val msg = when {
@@ -584,6 +578,37 @@ object WorkspaceController {
                 }
             }
         }
+    }
+
+    /** Runs Whisper on [uri] on this thread and puts the transcript in the state. Throws on failure. */
+    private fun runWhisper(appContext: Context, uri: Uri, name: String, opId: Long, handle: CancellationHandle) {
+        val model = _state.value.speechModel
+        val started = System.currentTimeMillis()
+        var lastNotify = 0L
+        val r = WhisperTranscriber.transcribe(appContext, uri, model, handle, status = { text, pct ->
+            if (activeOpId != opId) return@transcribe
+            val line = if (pct >= 0) "$text $pct%" else text
+            _state.update { s -> if (s.transcriptStatus == line) s else s.copy(transcriptStatus = line) }
+            val now = System.currentTimeMillis()
+            if (now - lastNotify > 1000) {
+                lastNotify = now
+                ExportForegroundService.update(appContext, "Transcribing", "$name · $line", pct)
+            }
+        }, log = { appendLog(it) })
+        if (activeOpId != opId) return
+        val secs = (System.currentTimeMillis() - started) / 1000
+        val status = if (r.words == 0) "Done: no speech found (only music or sounds)." else "Transcript ready."
+        val meta = String.format(Locale.ROOT, "English · %,d words · Whisper %s on this phone · %d:%02d", r.words, model.id, secs / 60, secs % 60)
+        _state.update {
+            it.copy(
+                transcriptRunning = false,
+                transcriptStatus = status,
+                transcriptTitle = name.replace(Regex("\\.[A-Za-z0-9]{2,4}$"), ""),
+                transcriptMeta = meta,
+                transcriptLines = r.lines,
+            )
+        }
+        appendLog("Whisper: ${r.words} words in ${secs}s")
     }
 
     fun setTranscriptTimestamps(on: Boolean) {

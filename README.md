@@ -46,7 +46,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   the other sites use yt-dlp. Human-written English captions are preferred
   over auto-generated ones. **Timestamps** switches between one paragraph and
   `[m:ss]` lines instantly; **Copy transcript** sits above the text; **Share**
-  sends it to another app. Videos without captions have no transcript.
+  sends it to another app. Videos without captions are transcribed with Whisper (below).
 - **Transcribe on the phone (Whisper, 0.5.0):** **Transcribe a file…** picks any
   audio or video file, and **Transcribe download** uses the video you just
   downloaded. Speech is turned into text on the phone with whisper.cpp
@@ -59,6 +59,9 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Videos with no captions (0.5.1):** when Get transcript finds no captions, the
+  app downloads just the video's audio (M4A when offered) into its cache, runs
+  Whisper on it, and deletes the audio afterwards. Not yet tried on the phone.
 - **Update app:** appears at the top when a newer release is published here.
   It downloads the APK, verifies its SHA-256 and opens Android's installer
   (the first time, Android asks you to allow this app to install updates).

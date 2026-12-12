@@ -29,6 +29,8 @@ object TranscriptEngine {
     )
 
     class NoTranscriptException(message: String) : Exception(message)
+    /** The link reads fine but has no captions: the caller falls back to Whisper on the audio. */
+    class NoCaptionsException : Exception("This video has no captions.")
 
     fun fetch(context: Context, url: String, cancel: CancellationHandle, onLog: (String) -> Unit): Result {
         if (SiteRules.isYouTube(url)) {
@@ -55,7 +57,7 @@ object TranscriptEngine {
                     val err = res.log.lines().lastOrNull { it.startsWith("ERROR") }?.removePrefix("ERROR:")?.trim()
                     throw NoTranscriptException(err?.take(220) ?: "yt-dlp couldn't read this link.")
                 }
-                throw NoTranscriptException("This video has no captions, so there's no transcript.")
+                throw NoCaptionsException()
             }
             val file = File(work, pick)
             val content = file.readText()

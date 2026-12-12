@@ -193,6 +193,66 @@ object Engine {
         return SubtitleResult(title?.takeIf { it.isNotBlank() && it != "NA" }, files, exit, log.toString())
     }
 
+    class AudioResult(val file: File, val title: String)
+
+    /**
+     * Downloads only a link's audio into [workDir] (M4A when offered), for Whisper when a video has no
+     * captions. The caller deletes [workDir].
+     */
+    fun fetchAudio(
+        context: Context,
+        url: String,
+        workDir: File,
+        cancelHandle: CancellationHandle,
+        onProgress: (Int) -> Unit,
+        onLog: (String) -> Unit,
+    ): AudioResult {
+        ensureReady(context)
+        workDir.mkdirs()
+        val command = ytDlpInvocation(context) + listOf(
+            "--ignore-config", "--no-playlist", "--no-simulate", "--newline", "--progress", "--no-colors",
+            "--socket-timeout", "20", "--retries", "3", "--windows-filenames",
+            "-f", "ba[ext=m4a]/ba/b",
+            "-P", workDir.absolutePath, "-o", "%(title,id).140B.%(ext)s",
+            "--print", "after_move:$FILE_MARKER%(filepath)j",
+            "--progress-template", "download:$PROGRESS_MARKER%(progress._percent_str)s",
+            "--ffmpeg-location", ffmpegExe(context).absolutePath,
+            "--js-runtimes", "quickjs:${qjsExe(context).absolutePath}",
+            "--", url,
+        )
+        val log = StringBuilder()
+        var savedPath: String? = null
+        val process = ProcessBuilder(command)
+            .redirectErrorStream(true)
+            .apply { environment().putAll(env(context)) }
+            .start()
+        cancelHandle.attach(process)
+        val exit = try {
+            process.inputStream.bufferedReader().forEachLine { line ->
+                log.appendLine(line)
+                when {
+                    line.startsWith(FILE_MARKER) -> {
+                        val raw = line.removePrefix(FILE_MARKER).trim()
+                        savedPath = runCatching { org.json.JSONArray("[$raw]").getString(0) }.getOrElse { raw.trim('"') }
+                    }
+                    line.startsWith(PROGRESS_MARKER) ->
+                        Regex("""(\d+(?:\.\d+)?)%""").find(line)?.groupValues?.get(1)?.toFloatOrNull()?.let { onProgress(it.toInt()) }
+                    line.isNotBlank() -> onLog(line)
+                }
+            }
+            process.waitFor()
+        } finally {
+            cancelHandle.detach(process)
+        }
+        if (cancelHandle.isCancelled) throw CancelledException()
+        val file = savedPath?.let(::File)
+        if (exit != 0 || file == null || !file.exists()) {
+            val err = log.lines().lastOrNull { it.startsWith("ERROR") }?.removePrefix("ERROR:")?.trim()
+            throw java.io.IOException(err?.take(220) ?: "yt-dlp couldn't download the audio (exit $exit).")
+        }
+        return AudioResult(file, file.nameWithoutExtension)
+    }
+
     /** A custom name replaces all source-title/ID fields; only the real extension is appended. */
     internal fun downloadOutputTemplate(customName: String?): String {
         if (customName.isNullOrBlank()) return "%(title,description,uploader).140B [%(id)s].%(ext)s"
