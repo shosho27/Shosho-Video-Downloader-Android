@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.6.2 (14)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.6.3 (15)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -63,7 +63,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   first, then any codecs, then a single file (as on Video Boss for Mac), so files
   play everywhere and need no MKV conversion. On YouTube, Best now tops out at
   1080p, the highest H.264 there (it was 4K AV1). Checked with a yt-dlp dry run
-  2026-12-12; not yet tried on the phone.
+  2026-12-12; confirmed by Shane on his phone 2026-12-12.
 - **Compress recommendations (0.6.2):** Compress MP4 shows Small (480p24),
   Good (720p30) and Sharp (1080p30) buttons with the MB each needs for the
   current trim, only those that fit the source (never upscaled). Tapping one sets
