@@ -56,10 +56,13 @@ object SiteRules {
         return value
     }
 
-    /** Mirrors download_command()'s -f selector string. */
+    /**
+     * The -f selector. H.264 video + AAC audio first (plays everywhere and lands in MP4 without a
+     * conversion, as on Video Boss for Mac), then any codecs, then a single combined file.
+     */
     fun formatSelector(heightCap: Int?): String {
         val limit = if (heightCap != null) "[height<=$heightCap]" else ""
-        return "bv*$limit+ba/b$limit"
+        return "bv*[vcodec^=avc1]$limit+ba[acodec^=mp4a]/bv*$limit+ba/b$limit"
     }
 
     /**
