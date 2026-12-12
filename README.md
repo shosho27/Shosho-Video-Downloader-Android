@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.6.3 (15)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.6.4 (16)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -63,7 +63,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   the playhead; Split saves one MP4 per part inside the trim range to Downloads
   (named "… part 1.mp4", "… part 2.mp4"). Markers closer than half a second to a
   cut or the end are ignored, as on Mac. Markers are listed under the buttons, not
-  drawn on the timeline yet. Not yet tried on the phone.
+  drawn on the timeline yet. Confirmed by Shane on his phone 2026-12-12.
 - **H.264 + AAC downloads (0.6.3):** downloads ask for H.264 video and AAC audio
   first, then any codecs, then a single file (as on Video Boss for Mac), so files
   play everywhere and need no MKV conversion. On YouTube, Best now tops out at
