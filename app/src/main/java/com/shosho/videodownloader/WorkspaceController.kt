@@ -20,6 +20,8 @@ import com.shosho.videodownloader.core.SamplingSettings
 import com.shosho.videodownloader.core.TrimRange
 import com.shosho.videodownloader.core.VideoInfo
 import com.shosho.videodownloader.core.formatTimeMs
+import com.shosho.videodownloader.core.timestampDecimals
+import com.shosho.videodownloader.core.formatTimestamp
 import com.shosho.videodownloader.core.sanitizeLogText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,6 +101,8 @@ data class WorkspaceUiState(
     val pdfFpsText: String = "1",
     val pdfMaxSideText: String = "1600",
     val pdfJpegQualityText: String = "3",
+    /** Frames at the video's own resolution (Max side ignored). */
+    val framesFullQuality: Boolean = false,
     // Active export job state
     val exportRunning: Boolean = false,
     val exportOverallProgress: Int = 0,
@@ -250,6 +254,10 @@ object WorkspaceController {
                 pdfJpegQualityText = jpegQualityText ?: s.pdfJpegQualityText,
             )
         }
+    }
+
+    fun setFramesFullQuality(on: Boolean) {
+        _state.update { it.copy(framesFullQuality = on) }
     }
 
     fun applyPdfPreset(preset: Preset) {
@@ -1083,7 +1091,7 @@ object WorkspaceController {
         val modeLabel = when (mode) {
             OutputMode.SAVE_CLIP -> if (alsoCompress) "Saving & compressing clip" else "Saving new clip"
             OutputMode.COMPRESS_MP4 -> "Compressing MP4"
-            OutputMode.FRAMES_PDF -> "Creating Frames PDF"
+            OutputMode.FRAMES_PDF -> "Saving frames as PNG"
         }
 
         _state.update {
@@ -1163,6 +1171,7 @@ object WorkspaceController {
                         )
 
                         val tempOutputs = mutableListOf<Pair<File, String>>() // tempFile to desiredDisplayName
+                        var itemFolder: String? = subFolder
                         when (mode) {
                             OutputMode.SAVE_CLIP -> {
                                 val outName = PackageBuilder.clipFileName(uniqueBase, hasCustomName, trimRange)
@@ -1308,6 +1317,7 @@ object WorkspaceController {
                             }
 
                             OutputMode.FRAMES_PDF -> {
+                                // Frames as PNG images named by their time in the source (Video Boss on Mac).
                                 pdfSettings.problem(trimRange.durationSec)?.let { throw IllegalStateException(it) }
                                 val framesDir = File(itemWorkDir, "frames")
                                 val frames = FfmpegProcessor.extractFrames(
@@ -1317,26 +1327,19 @@ object WorkspaceController {
                                     settings = pdfSettings,
                                     outDir = framesDir,
                                     cancelHandle = handle,
-                                    onProgress = { reportProgress(0.05 + it * 0.80, "extracting frames") },
+                                    onProgress = { reportProgress(0.05 + it * 0.85, "extracting frames") },
                                     onLog = { appendLog(it) },
+                                    png = true,
+                                    fullQuality = snap.framesFullQuality,
                                 )
-                                reportProgress(0.88, "building PDF from ${frames.size} frames")
-                                val pdfDir = File(itemWorkDir, "pdfs")
-                                val pdfs = PackageBuilder.build(
-                                    frames = frames,
-                                    intervalSec = pdfSettings.intervalSec,
-                                    title = uniqueBase,
-                                    outDir = pdfDir,
-                                    nameSuffix = PackageBuilder.c2cSuffix(pdfSettings.fps),
-                                    startOffsetSec = trimRange.startSec,
-                                    strictByteLimit = true,
-                                    baseNameOverride = uniqueBase,
-                                    checkCancelled = {
-                                        if (handle.isCancelled || activeOpId != opId) throw CancelledException()
-                                    },
-                                )
-                                framesDir.deleteRecursively()
-                                pdfs.forEach { pdf -> tempOutputs += pdf to pdf.name }
+                                val startDecimals = if (trimRange.startMs % 1000L != 0L) 1 else 0
+                                val decimals = maxOf(timestampDecimals(pdfSettings.intervalSec), startDecimals)
+                                frames.forEachIndexed { n, f ->
+                                    val t = trimRange.startSec + n * pdfSettings.intervalSec
+                                    val stamp = formatTimestamp(t, decimals).replace(':', '-')
+                                    tempOutputs += f to String.format(Locale.ROOT, "%s %04d %s.png", uniqueBase, n + 1, stamp)
+                                }
+                                itemFolder = listOfNotNull(subFolder, "$uniqueBase frames").joinToString("/")
                             }
                         }
 
@@ -1348,7 +1351,7 @@ object WorkspaceController {
                                     context = appContext,
                                     sourceFile = tempFile,
                                     desiredName = desiredName,
-                                    subFolder = subFolder,
+                                    subFolder = itemFolder,
                                     isCancelled = { handle.isCancelled || activeOpId != opId },
                                 )
                                 published += pub

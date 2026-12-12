@@ -481,6 +481,7 @@ class MainActivity : AppCompatActivity() {
         binding.pdfMaxSideInput.doAfterTextChanged {
             if (!isProgrammaticEdit) WorkspaceController.updatePdfSettings(maxSideText = it?.toString().orEmpty())
         }
+        binding.framesFullQualityCheck.setOnCheckedChangeListener { _, on -> WorkspaceController.setFramesFullQuality(on) }
         binding.pdfQualityInput.doAfterTextChanged {
             if (!isProgrammaticEdit) WorkspaceController.updatePdfSettings(jpegQualityText = it?.toString().orEmpty())
         }
@@ -692,6 +693,8 @@ class MainActivity : AppCompatActivity() {
             syncEditText(binding.pdfFpsInput, state.pdfFpsText)
             syncEditText(binding.pdfMaxSideInput, state.pdfMaxSideText)
             syncEditText(binding.pdfQualityInput, state.pdfJpegQualityText)
+            if (binding.framesFullQualityCheck.isChecked != state.framesFullQuality) binding.framesFullQualityCheck.isChecked = state.framesFullQuality
+            binding.pdfMaxSideInput.isEnabled = !state.framesFullQuality
         } finally {
             isProgrammaticEdit = false
         }
@@ -716,7 +719,7 @@ class MainActivity : AppCompatActivity() {
                 else -> "Save new clip"
             }
             OutputMode.COMPRESS_MP4 -> if (count > 1) "Compress $count MP4s" else "Compress MP4"
-            OutputMode.FRAMES_PDF -> if (count > 1) "Create $count Frame PDFs" else "Create Frames PDF"
+            OutputMode.FRAMES_PDF -> if (count > 1) "Save frames for $count videos" else "Save frames (PNG)"
         }
         binding.exportActionButton.isEnabled = !state.isAnyJobRunning && problem == null
         binding.exportCancelButton.isEnabled = state.exportRunning
@@ -835,11 +838,14 @@ class MainActivity : AppCompatActivity() {
             OutputMode.FRAMES_PDF -> {
                 val pdf = WorkspaceController.currentSamplingSettings()
                 if (count > 1) {
-                    "Applies to all $count videos (each uses its own trim range and becomes its own PDF part(s))."
+                    "Applies to all $count videos (each uses its own trim range and gets its own folder of PNGs)."
                 } else if (info != null) {
                     val frames = pdf.expectedFrames(trim.durationSec)
-                    val parts = pdf.expectedParts(trim.durationSec)
-                    "About $frames frames in $parts PDF file(s) or more (max 100 pages / 28 MB per part)."
+                    val srcMax = maxOf(info.displayWidth, info.displayHeight).coerceAtLeast(1)
+                    val side = if (state.framesFullQuality) srcMax else minOf(pdf.maxSide, srcMax)
+                    val px = side.toDouble() * side * minOf(info.displayWidth, info.displayHeight) / srcMax
+                    val mb = frames * px * 1.2 / 1_048_576
+                    String.format(Locale.ROOT, "About %d PNG frames, roughly %.0f MB, in a folder in Downloads.", frames, mb)
                 } else {
                     String.format(Locale.ROOT, "One frame every %.2f s.", pdf.intervalSec)
                 }

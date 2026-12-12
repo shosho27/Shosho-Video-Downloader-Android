@@ -91,7 +91,7 @@ class ExportForegroundService : Service() {
                     "Video processing",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Shows progress while downloading, trimming, compressing, or creating PDFs."
+                    description = "Shows progress while downloading, trimming, compressing, saving frames or transcribing."
                 }
                 mgr.createNotificationChannel(channel)
             }

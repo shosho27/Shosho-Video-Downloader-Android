@@ -6,7 +6,7 @@ An Android app for one complete video workflow:
 
 1. **Download** public videos from YouTube, X/Twitter, Facebook, Instagram, TikTok, and LinkedIn (paste a link or share directly from any of those apps).
 2. **Visually trim** downloaded or local videos on your phone using an interactive thumbnail timeline, live playback preview, and exact start/end controls, then **Save new clip** without modifying the original.
-3. **Prepare for Claude or other apps:** size-targeted **Compress MP4** (auto or manual quality planning, editable MB budget) or timestamped **Frames PDF** (configurable FPS/resolution/JPEG quality, automatic part splitting), including multi-video batches.
+3. **Prepare for Claude or other apps:** size-targeted **Compress MP4** (auto or manual quality planning, editable MB budget) or timestamped **Frames PNG** images (configurable FPS/resolution, Full quality option), including multi-video batches.
 
 Sideloaded only. Not on the Play Store.
 
@@ -24,7 +24,7 @@ use it responsibly.
    source**, then go back and tap **Install**.
 3. You may see a one-time "Android App Compatibility" warning. It's
    harmless — tap **OK**.
-4. Open the app to **Download** a link, or switch to **Trim & Prepare** (or share one or more local videos into the app) to trim, compress, or create Frame PDFs without downloading anything.
+4. Open the app to **Download** a link, or switch to **Trim & Prepare** (or share one or more local videos into the app) to trim, compress, or save frames as PNG without downloading anything.
 
 No broad storage permissions are requested on Android 10+; Android 8–9 requests legacy storage access only when saving to Downloads.
 
@@ -59,6 +59,11 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Frames PNG (0.7.1):** the Frames mode (was Frames PDF, now Frames PNG; Shane
+  doesn't want PDFs) saves each sampled frame as a PNG named by its time in the
+  source ("name 0001 00-00-12.png") in its own folder in Downloads. Presets, FPS
+  and Max side work as before; Full quality keeps the video's own resolution.
+  Not yet tried on the phone.
 - **Combine (0.7.0):** with two or more videos in Trim & Prepare, the queue bar
   has ◀ Earlier / Later ▶ to reorder the current video and "Combine all (N)",
   which joins every video in order, each with its own trim, into one MP4 in
@@ -105,7 +110,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
 - **Visual trimmer:** drag the left/right trim handles on the thumbnail strip, scrub the playhead, preview playback strictly within the selected range, or tap **Start** / **End** to type exact times with ±0.1s / ±1s nudges.
 - **Save clip:** exports the selected interval as a separate high-quality MP4 (original resolution/orientation and audio preserved, collision-safe filename). Never modifies the original video.
 - **Compress MP4:** shrinks the selected interval directly from the source (no lossy intermediate) to fit an editable MB target (default 9.5 MB), with **Auto** quality planning (lowers frame rate before resolution, never upscales) or manual resolution/FPS cap and optional mono audio. The FPS cap never raises the decoder-reported source frame rate.
-- **Frames PDF:** extracts sampled frames strictly within the selected interval into timestamped PDFs (original source timeline timestamps), automatically splitting at 100 pages / 28 MB per part (5,000-frame safety cap).
+- **Frames PNG (was Frames PDF before 0.7.1):** extracts sampled frames strictly within the selected interval as PNG images named by original source time (5,000-frame safety cap).
 - **Review fixes (0.2.1):** rotation no longer replays incoming video shares over existing trims/results; PDF packaging checks cancellation while writing frames and cleans up partial parts; background service timeouts cancel active work and stop the service. These lifecycle changes still need live installed-app verification.
 - **Batch queue:** each queued video keeps its own trim range (untouched videos default to full duration); exports run serially with separate overall/item progress, per-item failure reporting, and clean cancellation.
 - **Diagnostics on both tabs:** running app version is displayed in the header. Tap **▸ Session log** to expand it and **▾ Session log** to collapse it; it starts closed and keeps its state across tab changes/rotation. **Copy log** stays visible and copies the full sanitized log even when collapsed.
@@ -126,7 +131,7 @@ release key (see Rebuilding from source) or Android refuses the update.
 ## Latest interface refinements — 0.2.3
 
 - Rectangular buttons with consistent corners, heights and spacing; horizontal rows no longer align different-length labels by their text baselines.
-- Equal-width Download / Trim & Prepare tabs and Save clip / Compress MP4 / Frames PDF choices, with controlled label wrapping and text sizing.
+- Equal-width Download / Trim & Prepare tabs and Save clip / Compress MP4 / Frames PNG choices, with controlled label wrapping and text sizing.
 - Equal-width Trim / Compress, Share and Folder buttons on the download page.
 - Matching playback buttons and Start / End controls; selected duration has its own line.
 - Collapsible session log on both pages, with Copy log always accessible.

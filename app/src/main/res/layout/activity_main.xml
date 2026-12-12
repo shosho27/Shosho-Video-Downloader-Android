@@ -453,7 +453,7 @@
                     android:layout_marginTop="14dp"
                     android:background="@color/shosho_surface"
                     android:padding="14dp"
-                    android:text="Pick one or more local videos from your phone, share videos into this app, or download one first to visually trim, compress for Claude, or extract timestamped Frame PDFs."
+                    android:text="Pick one or more local videos from your phone, share videos into this app, or download one first to visually trim, compress for Claude, or save timestamped frames as PNG images."
                     android:textColor="@color/shosho_text_secondary"
                     android:textSize="13sp" />
 
@@ -1198,17 +1198,20 @@
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
-                                    <TextView
+                                    <CheckBox
+                                        android:id="@+id/framesFullQualityCheck"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:text="JPEG q (2–31)"
-                                        android:textColor="@color/shosho_text_secondary"
-                                        android:textSize="11sp" />
+                                        android:layout_marginTop="8dp"
+                                        android:text="@string/frames_full_quality"
+                                        android:textColor="@color/shosho_text"
+                                        android:textSize="12sp" />
 
                                     <EditText
                                         android:id="@+id/pdfQualityInput"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
+                                        android:visibility="gone"
                                         android:inputType="number"
                                         android:singleLine="true"
                                         android:textColor="@color/shosho_text" />

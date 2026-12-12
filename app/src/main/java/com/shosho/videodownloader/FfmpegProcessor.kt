@@ -434,6 +434,8 @@ object FfmpegProcessor {
         cancelHandle: CancellationHandle,
         onProgress: (Double) -> Unit,
         onLog: (String) -> Unit,
+        png: Boolean = false,
+        fullQuality: Boolean = false,
     ): List<File> {
         Engine.ensureReady(context)
         outDir.deleteRecursively()
@@ -444,7 +446,10 @@ object FfmpegProcessor {
         val side = settings.maxSide
         val fpsStr = settings.fps.toBigDecimal().setScale(4, java.math.RoundingMode.HALF_UP)
             .stripTrailingZeros().toPlainString()
-        val filter = "fps=$fpsStr,scale=w=$side:h=$side:force_original_aspect_ratio=decrease:force_divisible_by=2"
+        // Full quality keeps the video's own resolution (Max side ignored), as on Video Boss for Mac.
+        val filter = if (fullQuality) "fps=$fpsStr"
+            else "fps=$fpsStr,scale=w=$side:h=$side:force_original_aspect_ratio=decrease:force_divisible_by=2"
+        val ext = if (png) "png" else "jpg"
 
         val cmd = mutableListOf(
             Engine.ffmpegExe(context).absolutePath,
@@ -457,10 +462,12 @@ object FfmpegProcessor {
         cmd += listOf("-t", String.format(Locale.ROOT, "%.3f", clipSec))
         cmd += listOf(
             "-vf", filter,
-            "-q:v", settings.jpegQuality.toString(),
+        )
+        if (!png) cmd += listOf("-q:v", settings.jpegQuality.toString())
+        cmd += listOf(
             "-start_number", "0",
             "-progress", "pipe:1",
-            File(outDir, "f_%05d.jpg").absolutePath,
+            File(outDir, "f_%05d.$ext").absolutePath,
         )
 
         val (exitCode, stderrTail) = runFfmpegWithProgress(context, cmd, clipSec, cancelHandle, onProgress, onLog)
@@ -473,7 +480,7 @@ object FfmpegProcessor {
             throw IOException("Frame extraction failed (exit $exitCode): $stderrTail")
         }
 
-        val allFrames = outDir.listFiles { f -> f.extension.equals("jpg", ignoreCase = true) }
+        val allFrames = outDir.listFiles { f -> f.extension.equals(ext, ignoreCase = true) }
             .orEmpty()
             .sortedBy { it.name }
         val maxAllowed = settings.expectedFrames(clipSec)

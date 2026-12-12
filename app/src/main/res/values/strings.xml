@@ -25,7 +25,7 @@
     <string name="nudge_plus_1s">+1s</string>
     <string name="mode_save_clip">Save\nclip</string>
     <string name="mode_compress">Compress\nMP4</string>
-    <string name="mode_frames_pdf">Frames\nPDF</string>
+    <string name="mode_frames_pdf">Frames\nPNG</string>
     <string name="clip_name_hint">Custom clip name (optional)</string>
     <string name="save_clip_also_compress">Also create compressed MP4</string>
     <string name="compress_saved_clip">Compress this clip</string>
@@ -53,4 +53,5 @@
     <string name="move_earlier">◀ Earlier</string>
     <string name="move_later">Later ▶</string>
     <string name="combine_all">Combine all</string>
+    <string name="frames_full_quality">Full quality</string>
 </resources>
