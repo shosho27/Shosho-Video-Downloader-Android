@@ -631,6 +631,15 @@
                         android:layout_marginTop="8dp"
                         android:contentDescription="Video timeline trimmer" />
 
+                    <Button
+                        android:id="@+id/saveFrameButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:maxLines="1"
+                        android:text="@string/save_frame" />
+
                     <!-- Exact start / end controls with inline fine/coarse nudge buttons -->
                     <LinearLayout
                         android:layout_width="match_parent"

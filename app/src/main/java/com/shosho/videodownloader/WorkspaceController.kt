@@ -628,6 +628,38 @@ object WorkspaceController {
         }
     }
 
+    /**
+     * Saves the frame at [positionMs] of the active video to Downloads as a full-resolution PNG
+     * (Video Boss on Mac's Save frame). [done] gets a short message, on the job thread.
+     */
+    fun saveFrame(context: Context, positionMs: Long, done: (String) -> Unit) {
+        val video = _state.value.activeVideo ?: return done("Pick a video first.")
+        val appContext = context.applicationContext
+        Thread {
+            val r = android.media.MediaMetadataRetriever()
+            val work = File(appContext.cacheDir, "frame_${System.nanoTime()}").apply { mkdirs() }
+            try {
+                r.setDataSource(appContext, video.uri)
+                val bmp = r.getFrameAtTime(positionMs * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: throw java.io.IOException("Android couldn't read a frame at that point.")
+                val base = video.displayName.substringBeforeLast('.').take(120)
+                val stamp = formatTimeMs(positionMs).replace(':', '.')
+                val file = File(work, "$base frame $stamp.png")
+                file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                val saved = OutputStore.publishToDownloads(appContext, file, file.name, null)
+                appendLog("Saved frame ${bmp.width}×${bmp.height} at ${formatTimeMs(positionMs)}: ${saved.displayName}")
+                bmp.recycle()
+                done("Saved ${saved.displayName} to Downloads.")
+            } catch (e: Exception) {
+                appendLog("Save frame failed: ${e.message}")
+                done("Couldn't save the frame: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                runCatching { r.release() }
+                work.deleteRecursively()
+            }
+        }.start()
+    }
+
     fun setSpeechModel(model: SpeechModel) {
         _state.update { it.copy(speechModel = model) }
     }

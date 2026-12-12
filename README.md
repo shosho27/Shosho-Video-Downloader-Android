@@ -59,6 +59,9 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Save frame (0.6.1):** on Trim & Prepare, "Save this frame (PNG)" under the
+  timeline saves the frame at the playhead to Downloads at the video's full
+  resolution. Not yet tried on the phone.
 - **Podcasts (0.6.0):** paste a Spotify or Apple Podcasts episode link, a direct
   audio link, or a podcast's own web page (Libsyn, Buzzsprout, a show's site) and
   tap Get transcript. The app finds the episode's public audio (for Spotify, the

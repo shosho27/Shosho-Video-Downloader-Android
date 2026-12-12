@@ -374,6 +374,18 @@ class MainActivity : AppCompatActivity() {
             seekPreview(startMs, immediate = true)
         }
 
+        binding.saveFrameButton.setOnClickListener {
+            val pos = player?.currentPosition ?: WorkspaceController.state.value.activeVideo?.effectiveTrimRange?.startMs ?: 0L
+            player?.takeIf { it.isPlaying }?.pause()
+            binding.saveFrameButton.isEnabled = false
+            WorkspaceController.saveFrame(this, pos) { msg ->
+                runOnUiThread {
+                    binding.saveFrameButton.isEnabled = true
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         binding.trimTimelineView.listener = object : TrimTimelineView.Listener {
             override fun onTrimChanging(range: TrimRange, previewPositionMs: Long) {
                 player?.takeIf { it.isPlaying }?.pause()
