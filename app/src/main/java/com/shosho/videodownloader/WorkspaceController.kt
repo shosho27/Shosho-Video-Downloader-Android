@@ -10,6 +10,7 @@ import com.shosho.videodownloader.core.CaptionLine
 import com.shosho.videodownloader.core.Captions
 import com.shosho.videodownloader.core.CompressSettings
 import com.shosho.videodownloader.core.FeedItem
+import com.shosho.videodownloader.core.Markers
 import com.shosho.videodownloader.core.Podcast
 import com.shosho.videodownloader.core.PodcastEpisode
 import com.shosho.videodownloader.core.PackageBuilder
@@ -43,6 +44,8 @@ data class VideoQueueItem(
     val probeError: String? = null,
     val trimRange: TrimRange = TrimRange(0L, 0L),
     val isTrimCustomized: Boolean = false,
+    /** Split points (ms) for Split at markers, sorted. */
+    val markers: List<Long> = emptyList(),
 ) {
     val effectiveTrimRange: TrimRange
         get() {
@@ -658,6 +661,102 @@ object WorkspaceController {
                 work.deleteRecursively()
             }
         }.start()
+    }
+
+    private fun updateActiveVideo(change: (VideoQueueItem) -> VideoQueueItem) {
+        _state.update { s ->
+            val i = s.activeIndex
+            if (i !in s.queue.indices) s else s.copy(queue = s.queue.toMutableList().also { it[i] = change(it[i]) })
+        }
+    }
+
+    /** Adds a split marker at [positionMs] of the active video; returns a short message. */
+    fun addMarker(positionMs: Long): String {
+        val v = _state.value.activeVideo ?: return "Pick a video first."
+        if (v.markers.any { kotlin.math.abs(it - positionMs) < TrimRange.MIN_DURATION_MS }) return "There's already a marker here."
+        updateActiveVideo { it.copy(markers = (it.markers + positionMs).sorted()) }
+        val parts = Markers.splitRanges(_state.value.activeVideo!!.effectiveTrimRange, _state.value.activeVideo!!.markers).size
+        appendLog("Marker at ${formatTimeMs(positionMs)} (${parts} parts)")
+        return "Marker at ${formatTimeMs(positionMs)} · $parts parts"
+    }
+
+    fun clearMarkers() = updateActiveVideo { it.copy(markers = emptyList()) }
+
+    /** Saves one MP4 per section between the active video's markers, inside its trim range (Video Boss on Mac). */
+    fun startSplit(context: Context) {
+        val snap = _state.value
+        if (snap.isAnyJobRunning) return
+        val item = snap.activeVideo ?: return
+        val info = item.info ?: return
+        val ranges = Markers.splitRanges(item.effectiveTrimRange, item.markers)
+        if (ranges.size < 2) {
+            _state.update { it.copy(exportStatus = "Add a marker inside the trimmed range to split.") }
+            return
+        }
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        activeOpId = opId
+        activeCancelHandle = handle
+        val label = "Splitting into ${ranges.size} parts"
+        _state.update {
+            it.copy(
+                exportRunning = true, exportOverallProgress = 0, exportItemProgress = 0, exportStatus = "$label…",
+                exportSummaryFolder = null, lastExportMode = null, savedClipTargets = emptyList(),
+                publishedOutputs = emptyList(), exportFailures = emptyList(), exportCancelled = false,
+            )
+        }
+        appendLog("Split ${item.displayName} into ${ranges.size} parts")
+        ExportForegroundService.update(appContext, label, "Starting…", 0)
+        jobExecutor.execute {
+            val work = File(appContext.cacheDir, "split_$opId").apply { mkdirs() }
+            val published = mutableListOf<OutputStore.PublishedFile>()
+            var error: String? = null
+            try {
+                val local = FfmpegProcessor.copyUriToWorkFile(appContext, item.uri, work, item.displayName, handle)
+                val stem = item.displayName.substringBeforeLast('.').take(120)
+                for ((i, r) in ranges.withIndex()) {
+                    if (handle.isCancelled) break
+                    val out = File(work, "part_${i + 1}.mp4")
+                    FfmpegProcessor.exportTrimmedClip(appContext, local, r, info, out, handle, onProgress = { f ->
+                        if (activeOpId != opId) return@exportTrimmedClip
+                        val overall = (((i + f.coerceIn(0.0, 1.0)) / ranges.size) * 100).toInt()
+                        val line = "Part ${i + 1} of ${ranges.size} (${formatTimeMs(r.startMs)}–${formatTimeMs(r.endMs)})"
+                        _state.update { it.copy(exportOverallProgress = overall, exportItemProgress = (f * 100).toInt(), exportStatus = line) }
+                        ExportForegroundService.update(appContext, label, line, overall)
+                    }, onLog = { appendLog(it) })
+                    val saved = OutputStore.publishToDownloads(appContext, out, "$stem part ${i + 1}.mp4", null) { handle.isCancelled }
+                    published += saved
+                    out.delete()
+                    appendLog("Saved ${saved.displayName} (${formatTimeMs(r.startMs)}–${formatTimeMs(r.endMs)})")
+                }
+            } catch (e: Throwable) {
+                if (!(handle.isCancelled || e is CancelledException)) error = e.message ?: e.javaClass.simpleName
+            } finally {
+                work.deleteRecursively()
+                ExportForegroundService.stop(appContext)
+                if (activeOpId == opId) {
+                    activeCancelHandle = null
+                    val cancelled = handle.isCancelled
+                    val status = when {
+                        error != null -> "Split failed: $error" + if (published.isNotEmpty()) " (${published.size} parts saved)" else ""
+                        cancelled -> "Cancelled. ${published.size} of ${ranges.size} parts saved."
+                        else -> "Saved ${published.size} parts to Downloads."
+                    }
+                    _state.update {
+                        it.copy(
+                            exportRunning = false,
+                            exportOverallProgress = if (error == null && !cancelled) 100 else it.exportOverallProgress,
+                            exportStatus = status,
+                            exportSummaryFolder = "Downloads",
+                            publishedOutputs = published.toList(),
+                            exportCancelled = cancelled,
+                        )
+                    }
+                    appendLog(status)
+                }
+            }
+        }
     }
 
     fun setSpeechModel(model: SpeechModel) {

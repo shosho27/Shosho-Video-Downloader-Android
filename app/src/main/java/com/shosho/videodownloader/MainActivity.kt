@@ -36,6 +36,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.shosho.videodownloader.core.AutoPlan
 import com.shosho.videodownloader.core.FeedItem
+import com.shosho.videodownloader.core.Markers
 import com.shosho.videodownloader.core.QualityTier
 import com.shosho.videodownloader.core.Preset
 import com.shosho.videodownloader.core.TrimRange
@@ -387,6 +388,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.addMarkerButton.setOnClickListener {
+            val pos = player?.currentPosition ?: return@setOnClickListener
+            player?.takeIf { it.isPlaying }?.pause()
+            Toast.makeText(this, WorkspaceController.addMarker(pos), Toast.LENGTH_SHORT).show()
+        }
+        binding.clearMarkersButton.setOnClickListener { WorkspaceController.clearMarkers() }
+        binding.splitButton.setOnClickListener {
+            player?.takeIf { it.isPlaying }?.pause()
+            WorkspaceController.startSplit(this)
+        }
+
         binding.trimTimelineView.listener = object : TrimTimelineView.Listener {
             override fun onTrimChanging(range: TrimRange, previewPositionMs: Long) {
                 player?.takeIf { it.isPlaying }?.pause()
@@ -649,6 +661,7 @@ class MainActivity : AppCompatActivity() {
         binding.pdfOptionsGroup.visibility = if (state.outputMode == OutputMode.FRAMES_PDF) View.VISIBLE else View.GONE
         binding.compressManualGroup.visibility = if (state.compressAuto) View.GONE else View.VISIBLE
         renderTiers(state)
+        renderMarkers(state)
 
         // Sync inputs without moving user cursor
         isProgrammaticEdit = true
@@ -1216,6 +1229,23 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+
+    /** Marker list, part count and the Split button (Video Boss on Mac's Split at markers). */
+    private fun renderMarkers(state: WorkspaceUiState) {
+        val v = state.activeVideo
+        val parts = v?.takeIf { it.info != null }?.let { Markers.splitRanges(it.effectiveTrimRange, it.markers).size } ?: 0
+        val markers = v?.markers.orEmpty()
+        binding.markersText.text = if (markers.isEmpty()) {
+            "Markers: none. Play or scrub to a cut point and tap Add marker, then Split saves one MP4 per part."
+        } else {
+            "Markers: " + markers.joinToString(", ") { formatTimeMs(it) } + " · $parts parts inside the trim"
+        }
+        binding.addMarkerButton.isEnabled = v?.info != null && !state.isAnyJobRunning
+        binding.clearMarkersButton.isEnabled = markers.isNotEmpty() && !state.isAnyJobRunning
+        binding.splitButton.isEnabled = parts >= 2 && !state.isAnyJobRunning
+        binding.splitButton.text = if (parts >= 2) "Split into $parts" else getString(R.string.split_at_markers)
     }
 
 }

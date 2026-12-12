@@ -640,6 +640,50 @@
                         android:maxLines="1"
                         android:text="@string/save_frame" />
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/addMarkerButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:maxLines="1"
+                            android:text="@string/add_marker" />
+
+                        <Button
+                            android:id="@+id/clearMarkersButton"
+                            style="@style/SecondaryCompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.6"
+                            android:maxLines="1"
+                            android:text="@string/clear_markers" />
+
+                        <Button
+                            android:id="@+id/splitButton"
+                            style="@style/CompactButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1.2"
+                            android:maxLines="1"
+                            android:text="@string/split_at_markers" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/markersText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/shosho_text_secondary"
+                        android:textSize="12sp" />
+
                     <!-- Exact start / end controls with inline fine/coarse nudge buttons -->
                     <LinearLayout
                         android:layout_width="match_parent"

@@ -47,4 +47,7 @@
     <string name="copy_transcript">Copy transcript</string>
     <string name="save_frame">Save this frame (PNG)</string>
     <string name="tier_hint">Recommended sizes for this trim (tap one to use it):</string>
+    <string name="add_marker">Add marker</string>
+    <string name="clear_markers">Clear</string>
+    <string name="split_at_markers">Split</string>
 </resources>

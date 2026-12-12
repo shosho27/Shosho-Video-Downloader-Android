@@ -59,6 +59,11 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Split at markers (0.6.4):** on Trim & Prepare, Add marker puts a cut point at
+  the playhead; Split saves one MP4 per part inside the trim range to Downloads
+  (named "… part 1.mp4", "… part 2.mp4"). Markers closer than half a second to a
+  cut or the end are ignored, as on Mac. Markers are listed under the buttons, not
+  drawn on the timeline yet. Not yet tried on the phone.
 - **H.264 + AAC downloads (0.6.3):** downloads ask for H.264 video and AAC audio
   first, then any codecs, then a single file (as on Video Boss for Mac), so files
   play everywhere and need no MKV conversion. On YouTube, Best now tops out at
