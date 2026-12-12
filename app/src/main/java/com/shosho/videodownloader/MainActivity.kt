@@ -271,10 +271,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.appUpdateButton.setOnClickListener { WorkspaceController.startAppUpdate(this) }
 
-        binding.speechModelSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
-            SpeechModel.values().map { it.label + if (it.isInstalled(this)) "" else " (downloads on first use)" },
-        )
+        refreshSpeechModelLabels()
         binding.speechModelSpinner.setSelection(WorkspaceController.state.value.speechModel.ordinal)
         binding.speechModelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -314,6 +311,7 @@ class MainActivity : AppCompatActivity() {
         binding.transcribeFileButton.isEnabled = !state.isAnyJobRunning
         binding.transcribeDownloadButton.isEnabled = !state.isAnyJobRunning && state.lastDownloadUri != null
         binding.speechModelSpinner.isEnabled = !state.isAnyJobRunning
+        if (!state.transcriptRunning) refreshSpeechModelLabels()
         if (binding.timestampsCheck.isChecked != state.transcriptTimestamps) {
             binding.timestampsCheck.isChecked = state.transcriptTimestamps
         }
@@ -1094,5 +1092,18 @@ class MainActivity : AppCompatActivity() {
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()
+
+
+    private var speechModelLabels: List<String> = emptyList()
+
+    /** Shows "(downloads on first use)" only for models that aren't on the phone yet. */
+    private fun refreshSpeechModelLabels() {
+        val labels = SpeechModel.values().map { it.label + if (it.isInstalled(this)) "" else " (downloads on first use)" }
+        if (labels == speechModelLabels) return
+        speechModelLabels = labels
+        val selected = binding.speechModelSpinner.selectedItemPosition.takeIf { it >= 0 } ?: WorkspaceController.state.value.speechModel.ordinal
+        binding.speechModelSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        binding.speechModelSpinner.setSelection(selected)
+    }
 
 }

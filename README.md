@@ -55,6 +55,9 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   whisper.cpp's model page and is checked by SHA-256. Progress shows in the
   status line and the notification, and Cancel stops it. Timestamps, Copy and
   Share work the same as for captions. Same engine and models as Video Boss on Mac.
+  Tested 2026-12-12 on Shane's Samsung (SM-S948U) over USB: Transcribe a file
+  downloaded the Standard model and transcribed a 1-minute podcast clip correctly
+  in a few seconds. Transcribe download not yet tried on the phone.
 - **Update app:** appears at the top when a newer release is published here.
   It downloads the APK, verifies its SHA-256 and opens Android's installer
   (the first time, Android asks you to allow this app to install updates).
