@@ -99,6 +99,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val transcribeFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) WorkspaceController.startFileTranscript(this, uri, displayNameOf(uri))
+    }
     private val addVideosPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             persistReadGrants(uris)
@@ -268,6 +271,23 @@ class MainActivity : AppCompatActivity() {
         }
         binding.appUpdateButton.setOnClickListener { WorkspaceController.startAppUpdate(this) }
 
+        binding.speechModelSpinner.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item,
+            SpeechModel.values().map { it.label + if (it.isInstalled(this)) "" else " (downloads on first use)" },
+        )
+        binding.speechModelSpinner.setSelection(WorkspaceController.state.value.speechModel.ordinal)
+        binding.speechModelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                WorkspaceController.setSpeechModel(SpeechModel.values()[pos])
+            }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        binding.transcribeFileButton.setOnClickListener { transcribeFilePicker.launch(arrayOf("audio/*", "video/*")) }
+        binding.transcribeDownloadButton.setOnClickListener {
+            val s = WorkspaceController.state.value
+            val uri = s.lastDownloadUri ?: return@setOnClickListener
+            WorkspaceController.startFileTranscript(this, uri, s.lastDownloadName)
+        }
         binding.transcriptButton.setOnClickListener {
             WorkspaceController.startTranscript(this, binding.urlInput.text?.toString().orEmpty())
         }
@@ -291,6 +311,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderTranscriptAndUpdate(state: WorkspaceUiState) {
         binding.transcriptButton.isEnabled = !state.isAnyJobRunning
+        binding.transcribeFileButton.isEnabled = !state.isAnyJobRunning
+        binding.transcribeDownloadButton.isEnabled = !state.isAnyJobRunning && state.lastDownloadUri != null
+        binding.speechModelSpinner.isEnabled = !state.isAnyJobRunning
         if (binding.timestampsCheck.isChecked != state.transcriptTimestamps) {
             binding.timestampsCheck.isChecked = state.transcriptTimestamps
         }
@@ -1064,4 +1087,12 @@ class MainActivity : AppCompatActivity() {
         button.backgroundTintList = ColorStateList.valueOf(bg)
         button.setTextColor(ContextCompat.getColor(this, R.color.shosho_text))
     }
+
+    private fun displayNameOf(uri: android.net.Uri): String? =
+        runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+
 }

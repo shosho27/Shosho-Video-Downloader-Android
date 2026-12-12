@@ -41,5 +41,8 @@
     <string name="transcript_heading">Transcript</string>
     <string name="get_transcript">Get transcript</string>
     <string name="timestamps">Timestamps</string>
+    <string name="whisper_hint">Or transcribe audio on this phone with Whisper (English, works offline once the model is downloaded):</string>
+    <string name="transcribe_file">Transcribe a file…</string>
+    <string name="transcribe_download">Transcribe download</string>
     <string name="copy_transcript">Copy transcript</string>
 </resources>

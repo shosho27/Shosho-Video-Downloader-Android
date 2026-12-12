@@ -68,6 +68,7 @@ data class WorkspaceUiState(
     val transcriptMeta: String = "",
     val transcriptLines: List<CaptionLine> = emptyList(),
     val transcriptTimestamps: Boolean = false,
+    val speechModel: SpeechModel = SpeechModel.STANDARD,
 
     val appUpdate: AppUpdater.Update? = null,
     val appUpdating: Boolean = false,
@@ -511,6 +512,76 @@ object WorkspaceController {
                 appendLog("Transcript: $msg")
             } finally {
                 if (activeOpId == opId) activeCancelHandle = null
+            }
+        }
+    }
+
+    fun setSpeechModel(model: SpeechModel) {
+        _state.update { it.copy(speechModel = model) }
+    }
+
+    /** Transcribes a local audio or video file on the phone with Whisper. */
+    fun startFileTranscript(context: Context, uri: Uri, displayName: String?) {
+        if (_state.value.isAnyJobRunning) return
+        val appContext = context.applicationContext
+        val opId = nextOpId.getAndIncrement()
+        val handle = CancellationHandle()
+        val model = _state.value.speechModel
+        val name = displayName ?: uri.lastPathSegment ?: "Audio"
+        activeOpId = opId
+        activeCancelHandle = handle
+        _state.update {
+            it.copy(
+                transcriptRunning = true,
+                transcriptStatus = "Starting…",
+                transcriptTitle = null,
+                transcriptMeta = "",
+                transcriptLines = emptyList(),
+            )
+        }
+        appendLog("Whisper transcript requested: ${sanitizeLogText(name)} (${model.id})")
+        jobExecutor.execute {
+            val started = System.currentTimeMillis()
+            var lastNotify = 0L
+            try {
+                val r = WhisperTranscriber.transcribe(appContext, uri, model, handle, status = { text, pct ->
+                    if (activeOpId != opId) return@transcribe
+                    val line = if (pct >= 0) "$text $pct%" else text
+                    _state.update { s -> if (s.transcriptStatus == line) s else s.copy(transcriptStatus = line) }
+                    val now = System.currentTimeMillis()
+                    if (now - lastNotify > 1000) {
+                        lastNotify = now
+                        ExportForegroundService.update(appContext, "Transcribing", "$name · $line", pct)
+                    }
+                }, log = { appendLog(it) })
+                if (activeOpId != opId) return@execute
+                val secs = (System.currentTimeMillis() - started) / 1000
+                val status = if (r.words == 0) "Done: no speech found (only music or sounds)." else "Transcript ready."
+                val meta = String.format(Locale.ROOT, "English · %,d words · Whisper %s on this phone · %d:%02d", r.words, model.id, secs / 60, secs % 60)
+                _state.update {
+                    it.copy(
+                        transcriptRunning = false,
+                        transcriptStatus = status,
+                        transcriptTitle = name.substringBeforeLast('.'),
+                        transcriptMeta = meta,
+                        transcriptLines = r.lines,
+                    )
+                }
+                appendLog("Whisper: ${r.words} words in ${secs}s")
+            } catch (e: Throwable) {
+                if (activeOpId != opId) return@execute
+                val msg = when {
+                    handle.isCancelled || e is CancelledException -> "Cancelled."
+                    e is UnsatisfiedLinkError -> "The speech engine is missing from this copy of the app."
+                    else -> "Couldn't transcribe: ${e.message ?: e.javaClass.simpleName}"
+                }
+                _state.update { it.copy(transcriptRunning = false, transcriptStatus = msg) }
+                appendLog("Whisper: $msg")
+            } finally {
+                if (activeOpId == opId) {
+                    activeCancelHandle = null
+                    ExportForegroundService.stop(appContext)
+                }
             }
         }
     }

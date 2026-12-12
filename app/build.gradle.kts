@@ -21,8 +21,8 @@ android {
         applicationId = "com.shosho.videodownloader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.4.1"
+        versionCode = 10
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -68,7 +68,17 @@ android {
             useLegacyPackaging = true
         }
     }
+
+    // The Whisper speech engine is compiled from pinned source by Scripts/build_native.sh (not kept in Git).
+    sourceSets["main"].jniLibs.srcDir("build/native/jniLibs")
 }
+
+val buildWhisper by tasks.registering(Exec::class) {
+    description = "Builds the Whisper speech engine (libvbwhisper.so) from pinned source."
+    workingDir = rootProject.projectDir
+    commandLine("Scripts/build_native.sh")
+}
+tasks.named("preBuild") { dependsOn(buildWhisper) }
 
 dependencies {
     implementation(project(":core"))

@@ -301,6 +301,47 @@
                         android:textColor="@color/shosho_text" />
                 </LinearLayout>
 
+                <!-- Whisper on the phone: a local file or the last download -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/whisper_hint"
+                    android:textColor="@color/shosho_text_secondary"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/transcribeFileButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:text="@string/transcribe_file" />
+
+                    <Button
+                        android:id="@+id/transcribeDownloadButton"
+                        style="@style/SecondaryCompactButton"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:enabled="false"
+                        android:text="@string/transcribe_download" />
+                </LinearLayout>
+
+                <Spinner
+                    android:id="@+id/speechModelSpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" />
+
                 <TextView
                     android:id="@+id/transcriptStatusText"
                     android:layout_width="match_parent"

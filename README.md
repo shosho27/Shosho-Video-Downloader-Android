@@ -47,6 +47,14 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   over auto-generated ones. **Timestamps** switches between one paragraph and
   `[m:ss]` lines instantly; **Copy transcript** sits above the text; **Share**
   sends it to another app. Videos without captions have no transcript.
+- **Transcribe on the phone (Whisper, 0.5.0):** **Transcribe a file…** picks any
+  audio or video file, and **Transcribe download** uses the video you just
+  downloaded. Speech is turned into text on the phone with whisper.cpp
+  (English, offline once the model is downloaded). Choose **Standard** (57 MB)
+  or **Higher accuracy** (181 MB); the model downloads on first use from
+  whisper.cpp's model page and is checked by SHA-256. Progress shows in the
+  status line and the notification, and Cancel stops it. Timestamps, Copy and
+  Share work the same as for captions. Same engine and models as Video Boss on Mac.
 - **Update app:** appears at the top when a newer release is published here.
   It downloads the APK, verifies its SHA-256 and opens Android's installer
   (the first time, Android asks you to allow this app to install updates).
@@ -165,6 +173,12 @@ sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 Then from this directory: `gradle wrapper --gradle-version 8.13` (one time,
 to recreate `gradlew`), then `./gradlew assembleDebug` to build.
 
+The Whisper speech engine (`libvbwhisper.so`) is compiled during the build by
+`Scripts/build_native.sh` (Gradle runs it before each build; it skips work when
+nothing changed). It needs **CMake** (`brew install cmake`) and downloads
+Google's Android NDK r28c once into `.toolchain/` (gitignored, checked by
+SHA-1) and whisper.cpp v1.9.2 source (checked by SHA-256). Neither is kept in Git.
+
 **The one thing that can't be recreated** is the release signing keystore
 (`keystore/release.keystore` + `signing.properties`, both gitignored on
 purpose since they're the real signing credential). Android requires the
@@ -188,3 +202,6 @@ This app's own source is in this repository. The bundled runtime binaries
 in that build includes libx264, which is itself GPL. Per GPL's
 source-availability requirement, this repository is public so anyone who
 receives the APK can get the corresponding source.
+
+The Whisper speech engine is built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+(MIT); its notice ships in the app at `assets/licenses/whisper.cpp-MIT.txt`.
