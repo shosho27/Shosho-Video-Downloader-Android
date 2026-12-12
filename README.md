@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.5.0 (10)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.5.1 (11)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -61,7 +61,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   Transcribe download work.
 - **Videos with no captions (0.5.1):** when Get transcript finds no captions, the
   app downloads just the video's audio (M4A when offered) into its cache, runs
-  Whisper on it, and deletes the audio afterwards. Not yet tried on the phone.
+  Whisper on it, and deletes the audio afterwards. Confirmed by Shane on his phone 2026-12-12.
 - **Update app:** appears at the top when a newer release is published here.
   It downloads the APK, verifies its SHA-256 and opens Android's installer
   (the first time, Android asks you to allow this app to install updates).
