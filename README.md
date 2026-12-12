@@ -1,6 +1,6 @@
 # Shosho Video Downloader
 
-Current Android release: **0.6.0 (12)**, installed on Shane's Samsung phone on 2026-12-12.
+Current Android release: **0.6.1 (13)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -61,7 +61,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   Transcribe download work.
 - **Save frame (0.6.1):** on Trim & Prepare, "Save this frame (PNG)" under the
   timeline saves the frame at the playhead to Downloads at the video's full
-  resolution. Not yet tried on the phone.
+  resolution. Confirmed by Shane on his phone 2026-12-12.
 - **Podcasts (0.6.0):** paste a Spotify or Apple Podcasts episode link, a direct
   audio link, or a podcast's own web page (Libsyn, Buzzsprout, a show's site) and
   tap Get transcript. The app finds the episode's public audio (for Spotify, the
