@@ -59,6 +59,11 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   downloaded the Standard model and transcribed a 1-minute podcast clip correctly
   in a few seconds. Confirmed by Shane on his phone 2026-12-12: Transcribe a file and
   Transcribe download work.
+- **Video Boss name and icon (0.8.0):** the app is now called Video Boss on the
+  phone (home screen, header, log) with Shane's Video Boss artwork as its icon,
+  the same as the Mac app. The package ID is unchanged, so it installs over the
+  old app and keeps its settings; the GitHub repo keeps its name. The unused
+  PDF-building code is removed. Not yet seen on the phone.
 - **Frames PNG (0.7.1):** the Frames mode (was Frames PDF, now Frames PNG; Shane
   doesn't want PDFs) saves each sampled frame as a PNG named by its time in the
   source ("name 0001 00-00-12.png") in its own folder in Downloads. Presets, FPS

@@ -14,7 +14,6 @@ import com.shosho.videodownloader.core.Markers
 import com.shosho.videodownloader.core.Podcast
 import com.shosho.videodownloader.core.PodcastEpisode
 import com.shosho.videodownloader.core.PackageBuilder
-import com.shosho.videodownloader.core.PdfLimitExceededException
 import com.shosho.videodownloader.core.Preset
 import com.shosho.videodownloader.core.SamplingSettings
 import com.shosho.videodownloader.core.TrimRange
@@ -1373,10 +1372,6 @@ object WorkspaceController {
                     } catch (_: InterruptedException) {
                         appendLog("[$prefix] Cancelled.")
                         break
-                    } catch (e: PdfLimitExceededException) {
-                        val reason = e.message ?: "PDF exceeded size or page limits."
-                        failures += ExportItemFailure(item.displayName, reason)
-                        appendLog("[$prefix] Failed: $reason")
                     } catch (e: Exception) {
                         val reason = friendlyError(e)
                         failures += ExportItemFailure(item.displayName, reason)
@@ -1454,7 +1449,7 @@ object WorkspaceController {
     fun buildCopyableLog(): String {
         val s = _state.value
         val header = buildString {
-            appendLine("Shosho Video Downloader ${s.appVersionLabel}")
+            appendLine("Video Boss for Android ${s.appVersionLabel}")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Tab=${s.activeTab}, Mode=${s.outputMode}, Queue=${s.queue.size}")
             appendLine("---")

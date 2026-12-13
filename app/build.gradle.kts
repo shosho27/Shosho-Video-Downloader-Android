@@ -21,8 +21,8 @@ android {
         applicationId = "com.shosho.videodownloader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.7.1"
+        versionCode = 19
+        versionName = "0.8.0"
     }
 
     signingConfigs {

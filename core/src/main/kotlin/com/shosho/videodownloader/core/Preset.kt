@@ -17,10 +17,6 @@ data class SamplingSettings(val fps: Double, val maxSide: Int, val jpegQuality: 
     fun expectedFrames(durationSec: Double): Int =
         ceil(durationSec * fps - 1e-9).toInt().coerceAtLeast(1)
 
-    /** Number of PDFs needed at best, ignoring the byte limit. */
-    fun expectedParts(durationSec: Double, maxPages: Int = PackageBuilder.DEFAULT_MAX_PAGES): Int =
-        ceil(expectedFrames(durationSec).toDouble() / maxPages).toInt()
-
     /** A message describing the first problem with these settings, or null if they are usable. */
     fun problem(durationSec: Double? = null): String? = when {
         !fps.isFinite() || fps < MIN_FPS || fps > MAX_FPS -> "Frames per second must be between $MIN_FPS and ${MAX_FPS.toInt()}"
