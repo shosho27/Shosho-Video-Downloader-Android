@@ -1,6 +1,8 @@
-# Shosho Video Downloader
+# Video Boss for Android
 
-Current Android release: **0.7.1 (18)**, installed on Shane's Samsung phone on 2026-12-12.
+(Formerly Shosho Video Downloader; renamed in 0.8.0. The Android sibling of [Video Boss for Mac](https://github.com/shosho27/Video_Boss).)
+
+Current Android release: **0.8.0 (19)**, installed on Shane's Samsung phone on 2026-12-12.
 
 An Android app for one complete video workflow:
 
@@ -63,7 +65,7 @@ No broad storage permissions are requested on Android 10+; Android 8–9 request
   phone (home screen, header, log) with Shane's Video Boss artwork as its icon,
   the same as the Mac app. The package ID is unchanged, so it installs over the
   old app and keeps its settings; the GitHub repo keeps its name. The unused
-  PDF-building code is removed. Not yet seen on the phone.
+  PDF-building code is removed. Confirmed by Shane on his phone 2026-12-12.
 - **Frames PNG (0.7.1):** the Frames mode (was Frames PDF, now Frames PNG; Shane
   doesn't want PDFs) saves each sampled frame as a PNG named by its time in the
   source ("name 0001 00-00-12.png") in its own folder in Downloads. Presets, FPS
